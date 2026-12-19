@@ -1,0 +1,76 @@
+import type { Group, Link, LinkLook, ProjectDoc, TextLook, World, WorldLook } from './types'
+
+type Complete<T> = { [K in keyof T]: NonNullable<T[K]> }
+
+export type ResolvedWorldLook = Complete<WorldLook>
+export type ResolvedLinkLook = Complete<LinkLook>
+export type ResolvedTextLook = Complete<TextLook>
+
+export type StyleContext = Pick<ProjectDoc, 'styles' | 'defaults'>
+
+/** Merge looks from lowest to highest priority; null fields inherit. */
+function merge<T extends object>(layers: readonly (T | undefined)[]): T {
+  const out: Record<string, unknown> = {}
+  for (const layer of layers) {
+    if (!layer) continue
+    for (const [key, value] of Object.entries(layer)) {
+      if (value !== null && value !== undefined) out[key] = value
+    }
+  }
+  return out as T
+}
+
+/** overrides > world style > group world style > project default. */
+export function resolveWorldLook(ctx: StyleContext, world: World, group: Group | undefined): ResolvedWorldLook {
+  const byId = (id: string | null | undefined) =>
+    id ? ctx.styles.world.find((s) => s.id === id)?.look : undefined
+  return merge<WorldLook>([ctx.defaults.world, byId(group?.worldStyleId), byId(world.styleId), world.overrides]) as ResolvedWorldLook
+}
+
+export function resolveLinkLook(ctx: StyleContext, styleId: string | null, overrides: LinkLook): ResolvedLinkLook {
+  const style = styleId ? ctx.styles.link.find((s) => s.id === styleId)?.look : undefined
+  return merge<LinkLook>([ctx.defaults.link, style, overrides]) as ResolvedLinkLook
+}
+
+/** The markers drawn at a link's ends. A two-way link without a start marker of its own repeats the end marker there. */
+export function linkMarkers(
+  look: ResolvedLinkLook,
+  direction: Link['direction'],
+): { start: ResolvedLinkLook['startMarker']; end: ResolvedLinkLook['endMarker'] } {
+  const start = direction === 'both' && look.startMarker === 'none' ? look.endMarker : look.startMarker
+  return { start, end: look.endMarker }
+}
+
+export function resolveTextLook(ctx: StyleContext, styleId: string | null, overrides?: TextLook): ResolvedTextLook {
+  const style = styleId ? ctx.styles.text.find((s) => s.id === styleId)?.look : undefined
+  return merge<TextLook>([ctx.defaults.text, style, overrides]) as ResolvedTextLook
+}
+
+export const EMPTY_WORLD_LOOK: WorldLook = { fill: null, border: null, glow: null, accent: null }
+
+export const EMPTY_LINK_LOOK: LinkLook = {
+  color: null,
+  endColor: null,
+  width: null,
+  endWidth: null,
+  dash: null,
+  glow: null,
+  outline: null,
+  startMarker: null,
+  endMarker: null,
+  markerColor: null,
+  wobble: null,
+  meander: null,
+  opacity: null,
+}
+
+export const EMPTY_TEXT_LOOK: TextLook = {
+  fontFamily: null,
+  fontSize: null,
+  fontWeight: null,
+  italic: null,
+  letterSpacing: null,
+  uppercase: null,
+  color: null,
+  outline: null,
+}

@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { linkMarkers, resolveLinkLook, resolveTextLook, resolveWorldLook } from './styles'
+import { group, testDoc, world } from './testDoc'
+
+describe('linkMarkers', () => {
+  const look = resolveLinkLook(testDoc(), null, { ...testDoc().defaults.link, startMarker: 'none', endMarker: 'diamond' })
+
+  it('draws the start marker of the look on a one-way link', () => {
+    expect(linkMarkers(look, 'forward')).toEqual({ start: 'none', end: 'diamond' })
+  })
+
+  it('repeats the end marker at the start of a two-way link without a start marker', () => {
+    expect(linkMarkers(look, 'both')).toEqual({ start: 'diamond', end: 'diamond' })
+  })
+
+  it('keeps a start marker the look sets', () => {
+    expect(linkMarkers({ ...look, startMarker: 'dot' }, 'both')).toEqual({ start: 'dot', end: 'diamond' })
+  })
+})
+
+describe('resolveWorldLook', () => {
+  const doc = testDoc()
+  doc.styles.world = [
+    { id: 'red', name: 'Red', look: { fill: { type: 'solid', color: '#ff0000' }, border: null, glow: null, accent: '#ff8888' } },
+    { id: 'blue', name: 'Blue', look: { fill: { type: 'solid', color: '#0000ff' }, border: null, glow: null, accent: null } },
+  ]
+
+  it('falls back to the project defaults', () => {
+    expect(resolveWorldLook(doc, world('w', 0, 0), undefined)).toEqual(doc.defaults.world)
+  })
+
+  it('applies overrides > world style > group style > defaults', () => {
+    const g = group('g', { worldStyleId: 'red' })
+    const inGroup = world('w', 0, 0, { groupId: 'g' })
+    expect(resolveWorldLook(doc, inGroup, g).fill).toEqual({ type: 'solid', color: '#ff0000' })
+
+    const styled = { ...inGroup, styleId: 'blue' }
+    const look = resolveWorldLook(doc, styled, g)
+    expect(look.fill).toEqual({ type: 'solid', color: '#0000ff' })
+    expect(look.accent).toBe('#ff8888') // blue leaves accent to the group style
+
+    const overridden = { ...styled, overrides: { ...styled.overrides, fill: { type: 'solid' as const, color: '#00ff00' } } }
+    expect(resolveWorldLook(doc, overridden, g).fill).toEqual({ type: 'solid', color: '#00ff00' })
+  })
+
+  it('ignores an unknown style id', () => {
+    expect(resolveWorldLook(doc, world('w', 0, 0, { styleId: 'gone' }), undefined)).toEqual(doc.defaults.world)
+  })
+})
+
+describe('resolveTextLook', () => {
+  it('merges a text style over the defaults', () => {
+    const doc = testDoc()
+    doc.styles.text = [
+      {
+        id: 'big',
+        name: 'Big',
+        look: { fontFamily: null, fontSize: 40, fontWeight: null, italic: true, letterSpacing: null, uppercase: null, color: null, outline: null },
+      },
+    ]
+    const look = resolveTextLook(doc, 'big')
+    expect(look.fontSize).toBe(40)
+    expect(look.italic).toBe(true)
+    expect(look.fontFamily).toBe('Cinzel')
+  })
+})

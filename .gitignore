@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-viewer/
+frontend/dist-perf/
+frontend/test-results/
+frontend/playwright-report/
+*.db
+*.db-*
+.DS_Store
