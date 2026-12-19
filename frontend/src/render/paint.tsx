@@ -1,4 +1,13 @@
-import type { Fill } from '../model/types'
+import type { Fill, GradientStop } from '../model/types'
+
+/**
+ * Stops in offset order. SVG raises a stop whose offset is below an earlier stop's to that offset,
+ * so a stop listed after one at 1 would stay at 1 whatever its own offset. The sort is stable: stops
+ * sharing an offset keep their order, and with it the hard edge between them.
+ */
+function byOffset(stops: readonly GradientStop[]): GradientStop[] {
+  return [...stops].sort((a, b) => a.offset - b.offset)
+}
 
 /** Gradient definition for a fill; null when the fill needs none. */
 export function PaintDef({ id, fill }: { id: string; fill: Fill }) {
@@ -9,7 +18,7 @@ export function PaintDef({ id, fill }: { id: string; fill: Fill }) {
       const dy = Math.sin(rad) / 2
       return (
         <linearGradient id={id} x1={0.5 - dx} y1={0.5 - dy} x2={0.5 + dx} y2={0.5 + dy}>
-          {fill.stops.map((s, i) => (
+          {byOffset(fill.stops).map((s, i) => (
             <stop key={i} offset={s.offset} stopColor={s.color} />
           ))}
         </linearGradient>
@@ -20,7 +29,7 @@ export function PaintDef({ id, fill }: { id: string; fill: Fill }) {
       // 0.75 for a sphere lit from (0.35, 0.3); 0.5 for a centred background, so it meets its edge color
       return (
         <radialGradient id={id} cx={fill.cx} cy={fill.cy} fx={fill.cx} fy={fill.cy} r={0.5 + Math.hypot(fill.cx - 0.5, fill.cy - 0.5)}>
-          {fill.stops.map((s, i) => (
+          {byOffset(fill.stops).map((s, i) => (
             <stop key={i} offset={s.offset} stopColor={s.color} />
           ))}
         </radialGradient>
@@ -65,8 +74,8 @@ export function edgeColor(fill: Fill): string {
     case 'texture':
       return fill.base
     case 'linear':
-      return fill.stops[0]?.color ?? '#000000'
+      return byOffset(fill.stops)[0]?.color ?? '#000000'
     case 'radial':
-      return fill.stops.at(-1)?.color ?? '#000000'
+      return byOffset(fill.stops).at(-1)?.color ?? '#000000'
   }
 }

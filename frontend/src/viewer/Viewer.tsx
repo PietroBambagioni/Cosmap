@@ -3,6 +3,7 @@ import { Canvas } from '../editor/Canvas'
 import { useShortcuts } from '../editor/shortcuts'
 import { StatusBar } from '../editor/StatusBar'
 import { ExplorePanel } from '../explore/ExplorePanel'
+import { Search } from '../explore/Search'
 import { iconsUsed } from '../model/emblem'
 import { CreditsList } from '../pages/Credits'
 import { useDoc } from '../store/document'
@@ -17,6 +18,7 @@ export function Viewer() {
       <header className="topbar">
         <h1 className="viewer-title">{doc.name}</h1>
         <div className="topbar-side end">
+          <Search />
           <button className="quiet" onClick={() => setCredits(true)}>
             Credits
           </button>

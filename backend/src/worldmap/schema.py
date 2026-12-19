@@ -17,7 +17,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from pydantic.alias_generators import to_camel
 
 # Bump together with a step in migrate.py that upgrades stored documents.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 class Model(BaseModel):
@@ -209,10 +209,12 @@ class TextStyle(Model):
     look: TextLook
 
 
+# The first style of each kind is its default: an element with no style uses it (a world in a group, the
+# group's style first). The project defaults are never used as they are: they fill in what a style leaves null.
 class StyleLibrary(Model):
-    world: list[WorldStyle]
-    link: list[LinkStyle]
-    text: list[TextStyle]
+    world: Annotated[list[WorldStyle], Field(min_length=1)]
+    link: Annotated[list[LinkStyle], Field(min_length=1)]
+    text: Annotated[list[TextStyle], Field(min_length=1)]
 
 
 class Defaults(Model):
@@ -540,7 +542,7 @@ class Requirement(Model):
 
 
 class ProjectDoc(Model):
-    schema_version: Literal[5]
+    schema_version: Literal[6]
     name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     root_map_id: Id
     maps: Annotated[list[MapDoc], Field(min_length=1)]

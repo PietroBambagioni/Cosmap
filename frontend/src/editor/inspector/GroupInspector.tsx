@@ -6,12 +6,14 @@ import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../
 import { ColorField } from '../../ui/paintFields'
 import { PlacementFields } from './DecorationInspectors'
 import { SubmapFields } from './MapLinksFields'
-import { editElement, type DraftOf } from './shared'
+import { editElement, styleMenu, type DraftOf } from './shared'
 
 const DEFAULT_HALO = { color: '#9fd08a', padding: 14, blur: 10, opacity: 0.3 }
 
 export function GroupInspector({ group }: { group: Group }) {
   const doc = useDoc()
+  const worldStyles = styleMenu(doc, 'world')
+  const textStyles = styleMenu(doc, 'text')
   const mapId = useEditor((s) => s.mapId)
   const map = getMap(doc, mapId)
   const members = (map?.elements ?? []).filter((e) => e.kind === 'world' && e.groupId === group.id)
@@ -30,8 +32,8 @@ export function GroupInspector({ group }: { group: Group }) {
         </div>
         <Select
           label="Style of its worlds"
-          value={group.worldStyleId ?? ''}
-          options={[{ value: '', label: 'Default' }, ...doc.styles.world.map((s) => ({ value: s.id, label: s.name }))]}
+          value={worldStyles.shown(group.worldStyleId)}
+          options={worldStyles.options}
           onChange={(v) => edit((x) => void (x.worldStyleId = v || null))}
         />
       </Section>
@@ -52,8 +54,8 @@ export function GroupInspector({ group }: { group: Group }) {
         <Checkbox label="Show label" checked={label.visible} onChange={(v) => edit((x) => void (x.label.visible = v))} />
         <Select
           label="Text style"
-          value={label.textStyleId ?? ''}
-          options={[{ value: '', label: 'Default' }, ...doc.styles.text.map((s) => ({ value: s.id, label: s.name }))]}
+          value={textStyles.shown(label.textStyleId)}
+          options={textStyles.options}
           onChange={(v) => edit((x) => void (x.label.textStyleId = v || null))}
         />
         {map && <PlacementFields placement={label.placement} map={map} onChange={(placement, g) => edit((x) => void (x.label.placement = placement), g)} />}

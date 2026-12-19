@@ -125,6 +125,8 @@ def new_project_doc(name: str) -> ProjectDoc:
             ),
         ],
         text=[
+            # the first style is the default; this one leaves every field to the project defaults
+            TextStyle(id="ts-name", name="Name", look=TextLook.model_validate(_empty_text_look())),
             TextStyle(
                 id="ts-title",
                 name="Title",

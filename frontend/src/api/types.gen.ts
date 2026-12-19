@@ -269,7 +269,7 @@ export interface PointPlacement {
 }
 
 export interface ProjectDoc {
-  schemaVersion: 5;
+  schemaVersion: 6;
   name: string;
   rootMapId: string;
   maps: MapDoc[];

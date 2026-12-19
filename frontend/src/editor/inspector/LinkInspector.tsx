@@ -3,10 +3,11 @@ import type { Link } from '../../model/types'
 import { useDoc } from '../../store/document'
 import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../../ui/fields'
 import { LinkLookEditor } from '../LookEditors'
-import { Details, editElement, type DraftOf } from './shared'
+import { Details, editElement, styleMenu, type DraftOf } from './shared'
 
 export function LinkInspector({ link }: { link: Link }) {
   const doc = useDoc()
+  const linkStyles = styleMenu(doc, 'link')
   const edit = (fn: (l: DraftOf<'link'>) => void, gesture?: string) =>
     editElement(link.id, 'link', fn, gesture)
   const worldName = (id: string) => {
@@ -48,8 +49,8 @@ export function LinkInspector({ link }: { link: Link }) {
         </div>
         <Select
           label="Style"
-          value={link.styleId ?? ''}
-          options={[{ value: '', label: 'Default' }, ...doc.styles.link.map((st) => ({ value: st.id, label: st.name }))]}
+          value={linkStyles.shown(link.styleId)}
+          options={linkStyles.options}
           onChange={(v) => edit((l) => void (l.styleId = v || null))}
         />
         <Details title="Overrides">

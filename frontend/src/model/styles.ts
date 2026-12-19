@@ -20,15 +20,21 @@ function merge<T extends object>(layers: readonly (T | undefined)[]): T {
   return out as T
 }
 
-/** overrides > world style > group world style > project default. */
+/**
+ * overrides > world style > group world style > project defaults. A world with neither style takes the first world
+ * style, the default; the project defaults only fill in what the styles leave unset.
+ */
 export function resolveWorldLook(ctx: StyleContext, world: World, group: Group | undefined): ResolvedWorldLook {
   const byId = (id: string | null | undefined) =>
     id ? ctx.styles.world.find((s) => s.id === id)?.look : undefined
-  return merge<WorldLook>([ctx.defaults.world, byId(group?.worldStyleId), byId(world.styleId), world.overrides]) as ResolvedWorldLook
+  const groupStyle = byId(group?.worldStyleId)
+  const own = byId(world.styleId) ?? (groupStyle ? undefined : ctx.styles.world[0]?.look)
+  return merge<WorldLook>([ctx.defaults.world, groupStyle, own, world.overrides]) as ResolvedWorldLook
 }
 
+/** overrides > link style, or with none the first link style > project defaults. */
 export function resolveLinkLook(ctx: StyleContext, styleId: string | null, overrides: LinkLook): ResolvedLinkLook {
-  const style = styleId ? ctx.styles.link.find((s) => s.id === styleId)?.look : undefined
+  const style = ctx.styles.link.find((s) => s.id === styleId)?.look ?? ctx.styles.link[0]?.look
   return merge<LinkLook>([ctx.defaults.link, style, overrides]) as ResolvedLinkLook
 }
 
@@ -41,8 +47,9 @@ export function linkMarkers(
   return { start, end: look.endMarker }
 }
 
+/** overrides > text style, or with none the first text style > project defaults. */
 export function resolveTextLook(ctx: StyleContext, styleId: string | null, overrides?: TextLook): ResolvedTextLook {
-  const style = styleId ? ctx.styles.text.find((s) => s.id === styleId)?.look : undefined
+  const style = ctx.styles.text.find((s) => s.id === styleId)?.look ?? ctx.styles.text[0]?.look
   return merge<TextLook>([ctx.defaults.text, style, overrides]) as ResolvedTextLook
 }
 

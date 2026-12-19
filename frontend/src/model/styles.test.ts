@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkMarkers, resolveLinkLook, resolveTextLook, resolveWorldLook } from './styles'
+import { EMPTY_LINK_LOOK, linkMarkers, resolveLinkLook, resolveTextLook, resolveWorldLook } from './styles'
 import { group, testDoc, world } from './testDoc'
 
 describe('linkMarkers', () => {
@@ -25,8 +25,14 @@ describe('resolveWorldLook', () => {
     { id: 'blue', name: 'Blue', look: { fill: { type: 'solid', color: '#0000ff' }, border: null, glow: null, accent: null } },
   ]
 
-  it('falls back to the project defaults', () => {
-    expect(resolveWorldLook(doc, world('w', 0, 0), undefined)).toEqual(doc.defaults.world)
+  it('gives a world with no style, in no group, the first style over the project defaults', () => {
+    expect(resolveWorldLook(doc, world('w', 0, 0), undefined)).toEqual({ ...doc.defaults.world, fill: { type: 'solid', color: '#ff0000' }, accent: '#ff8888' })
+    // so does a group with no style
+    expect(resolveWorldLook(doc, world('w', 0, 0, { groupId: 'g' }), group('g')).fill).toEqual({ type: 'solid', color: '#ff0000' })
+  })
+
+  it('uses the project defaults as they are only where there is no style at all', () => {
+    expect(resolveWorldLook({ ...doc, styles: { ...doc.styles, world: [] } }, world('w', 0, 0), undefined)).toEqual(doc.defaults.world)
   })
 
   it('applies overrides > world style > group style > defaults', () => {
@@ -43,8 +49,8 @@ describe('resolveWorldLook', () => {
     expect(resolveWorldLook(doc, overridden, g).fill).toEqual({ type: 'solid', color: '#00ff00' })
   })
 
-  it('ignores an unknown style id', () => {
-    expect(resolveWorldLook(doc, world('w', 0, 0, { styleId: 'gone' }), undefined)).toEqual(doc.defaults.world)
+  it('treats an unknown style id as none', () => {
+    expect(resolveWorldLook(doc, world('w', 0, 0, { styleId: 'gone' }), undefined)).toEqual(resolveWorldLook(doc, world('w', 0, 0), undefined))
   })
 })
 
@@ -62,5 +68,21 @@ describe('resolveTextLook', () => {
     expect(look.fontSize).toBe(40)
     expect(look.italic).toBe(true)
     expect(look.fontFamily).toBe('Cinzel')
+    // the only, and so first, style is also what a text with none gets
+    expect(resolveTextLook(doc, null)).toEqual(look)
+  })
+})
+
+describe('resolveLinkLook', () => {
+  it('gives a link with no style, or an unknown one, the first style', () => {
+    const doc = testDoc()
+    doc.styles.link = [
+      { id: 'path', name: 'Path', look: { ...EMPTY_LINK_LOOK, dash: [0, 6] } },
+      { id: 'river', name: 'River', look: { ...EMPTY_LINK_LOOK, width: 5 } },
+    ]
+    expect(resolveLinkLook(doc, null, EMPTY_LINK_LOOK)).toEqual({ ...doc.defaults.link, dash: [0, 6] })
+    expect(resolveLinkLook(doc, 'gone', EMPTY_LINK_LOOK).dash).toEqual([0, 6])
+    // a style of its own builds on the defaults, not on the first style
+    expect(resolveLinkLook(doc, 'river', EMPTY_LINK_LOOK)).toEqual({ ...doc.defaults.link, width: 5 })
   })
 })

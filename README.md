@@ -92,6 +92,15 @@ where `cₘ` is the link's cost for metric `m`, `maxₘ` the largest cost of `m`
 Dijkstra over every map at once. Ties go to fewer hops, then to the smaller sequence of ids, so the same
 question always gets the same answer.
 
+A route can pass through stops, in order: each leg is the best route from one stop to the next, so a world can
+come up twice. It can also keep away from worlds, which are then left out of the search, except the start, the
+end and the stops.
+
+The Reach view answers a different question: from one world, where can the party get spending at most so much of
+one metric, say within 5 days? It lists every world within that budget, nearest first, and marks each on the map
+with what it costs to get there. It counts that metric alone, not the weights; requirements held and worlds to
+keep away from apply as for a route.
+
 With the links of the diagram above:
 
 | Link | Between | Travel time | Danger | Needs |
@@ -174,6 +183,7 @@ submap from the inspector too.
 | ⌘A | select all |
 | Arrows (with ⇧: 10 units) | nudge |
 | ⌘0 / ⌘= / ⌘- | fit the view / zoom in / zoom out |
+| ⌘K | search worlds, groups, links, regions and maps by name, on every map (also in explore mode and the viewer) |
 | Delete or Backspace | delete the selection |
 
 `art/` has sample SVG emblems and ornaments to try the image tool with.
@@ -181,7 +191,9 @@ submap from the inspector too.
 ### Explore mode
 
 Read only. Click a world, link, group or region for its lore card. Enter a submap with the badge on a world and
-go back with the breadcrumb. The Route tab finds routes as described in [Travel and routes](#travel-and-routes).
+go back with the breadcrumb. The Route tab finds routes and what lies within reach, as described in
+[Travel and routes](#travel-and-routes). Search (⌘K) goes to anything by name, on whatever map it is, and opens its
+lore card; it leaves out what is on hidden layers. In edit mode it selects what it finds instead.
 
 ### Export
 

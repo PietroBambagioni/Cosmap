@@ -175,6 +175,29 @@ function TextureFields({ value, onCommit }: { value: Extract<Fill, { type: 'text
   )
 }
 
+/** Mix two #rrggbb or #rrggbbaa colors channel by channel; the result has an alpha if either has one. */
+function mix(a: string, b: string, t: number): string {
+  const channels = (hex: string) => [1, 3, 5, 7].map((i) => parseInt(hex.slice(i, i + 2) || 'ff', 16))
+  const [from, to] = [channels(a), channels(b)]
+  const out = from.map((c, i) => Math.round(c + (to[i]! - c) * t).toString(16).padStart(2, '0'))
+  return `#${out.slice(0, 3).join('')}${a.length > 7 || b.length > 7 ? out[3] : ''}`
+}
+
+/**
+ * Add a stop halfway across the widest gap between two stops, in the color the gradient has there:
+ * the look is unchanged until the new stop is edited, and from then on the edit shows.
+ * The stops come back in offset order.
+ */
+export function addStop(stops: readonly GradientStop[]): GradientStop[] {
+  const sorted = [...stops].sort((a, b) => a.offset - b.offset)
+  const gap = (i: number) => sorted[i + 1]!.offset - sorted[i]!.offset
+  let at = 0
+  for (let i = 1; i < sorted.length - 1; i++) if (gap(i) > gap(at)) at = i
+  const [left, right] = [sorted[at]!, sorted[at + 1]!]
+  const stop = { offset: (left.offset + right.offset) / 2, color: mix(left.color, right.color, 0.5) }
+  return [...sorted.slice(0, at + 1), stop, ...sorted.slice(at + 1)]
+}
+
 function StopsEditor({ stops, onCommit }: { stops: GradientStop[]; onCommit: Commit<GradientStop[]> }) {
   const set = (i: number, stop: GradientStop, g: string) => onCommit(stops.map((s, j) => (j === i ? stop : s)), g)
   return (
@@ -191,7 +214,7 @@ function StopsEditor({ stops, onCommit }: { stops: GradientStop[]; onCommit: Com
         </div>
       ))}
       {stops.length < 16 && (
-        <button onClick={() => onCommit([...stops, { offset: 1, color: stops.at(-1)?.color ?? '#ffffff' }], newId('edit'))}>Add stop</button>
+        <button onClick={() => onCommit(addStop(stops), newId('edit'))}>Add stop</button>
       )}
     </div>
   )

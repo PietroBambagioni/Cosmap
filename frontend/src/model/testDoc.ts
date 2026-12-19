@@ -14,7 +14,7 @@ export function testDoc(): ProjectDoc {
     elements: [],
   }
   return {
-    schemaVersion: 5,
+    schemaVersion: 6,
     name: 'Test',
     rootMapId: 'root',
     maps: [root],

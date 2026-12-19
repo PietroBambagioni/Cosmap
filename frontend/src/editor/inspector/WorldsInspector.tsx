@@ -5,7 +5,7 @@ import { Checkbox, NumberField, Section, Select } from '../../ui/fields'
 import { deleteSelection, groupSelection } from '../actions'
 import { WorldLookEditor } from '../LookEditors'
 import { MoveToSubmap } from './MapLinksFields'
-import { Details, type DraftOf } from './shared'
+import { Details, styleMenu, type DraftOf } from './shared'
 
 /** The value a select shows where the worlds differ; never a real id. */
 const MIXED = '\u0000mixed'
@@ -58,6 +58,14 @@ export function WorldsInspector({ map, worlds }: { map: MapDoc; worlds: World[] 
     }, gesture)
   const first = worlds[0]!
   const group = map.elements.find((e): e is Group => e.kind === 'group' && e.id === first.groupId)
+  // a world in a group with no style of its own takes its group's; one outside a group, the first style
+  const grouped = worlds.filter((w) => w.groupId !== null).length
+  const worldStyles = styleMenu(
+    doc,
+    'world',
+    grouped === 0 ? undefined : grouped === worlds.length ? 'From group' : `From group, or ${doc.styles.world[0]?.name ?? 'none'}`,
+  )
+  const textStyles = styleMenu(doc, 'text')
   const inherited = resolveWorldLook(doc, { ...first, overrides: EMPTY_WORLD_LOOK }, group)
   const looks = Object.keys(EMPTY_WORLD_LOOK) as (keyof WorldLook)[]
   const differing = looks.filter((key) => common(worlds.map((w) => w.overrides[key])).mixed)
@@ -76,8 +84,8 @@ export function WorldsInspector({ map, worlds }: { map: MapDoc; worlds: World[] 
       <Section title="Style">
         <MixedSelect
           label="World style"
-          values={worlds.map((w) => w.styleId ?? '')}
-          options={[{ value: '', label: 'Default, or its group’s' }, ...doc.styles.world.map((s) => ({ value: s.id, label: s.name }))]}
+          values={worlds.map((w) => worldStyles.shown(w.styleId))}
+          options={worldStyles.options}
           onChange={(v) => edit((w) => void (w.styleId = v || null))}
         />
         <Details title="Overrides">
@@ -103,8 +111,8 @@ export function WorldsInspector({ map, worlds }: { map: MapDoc; worlds: World[] 
           />
           <MixedSelect
             label="Text style"
-            values={worlds.map((w) => w.label.textStyleId ?? '')}
-            options={[{ value: '', label: 'Default' }, ...doc.styles.text.map((s) => ({ value: s.id, label: s.name }))]}
+            values={worlds.map((w) => textStyles.shown(w.label.textStyleId))}
+            options={textStyles.options}
             onChange={(v) => edit((w) => void (w.label.textStyleId = v || null))}
           />
         </div>

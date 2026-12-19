@@ -9,6 +9,7 @@ import { SidePanel } from '../editor/SidePanel'
 import { StatusBar } from '../editor/StatusBar'
 import { Toolbar } from '../editor/Toolbar'
 import { ExportDialog } from '../export/ExportDialog'
+import { Search } from '../explore/Search'
 import { SaveIndicator } from './SaveIndicator'
 import { TextField } from '../ui/fields'
 import { Icon } from '../ui/icons'
@@ -69,6 +70,7 @@ function Editor() {
         </div>
         <ModeSwitch />
         <div className="topbar-side end">
+          <Search />
           <button className="icon" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={() => useDocument.getState().undo()}>
             <Icon name="undo" />
           </button>

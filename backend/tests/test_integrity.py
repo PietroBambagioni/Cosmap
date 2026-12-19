@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from worldmap.defaults import new_project_doc
 from worldmap.integrity import integrity_issues
@@ -21,6 +22,13 @@ def test_new_project_is_valid() -> None:
 
 def test_fixture_is_valid(doc: dict[str, Any]) -> None:
     assert issues(doc) == []
+
+
+def test_every_kind_keeps_a_style(doc: dict[str, Any]) -> None:
+    # the first style is what an element with none uses
+    doc["styles"]["text"] = []
+    with pytest.raises(ValidationError):
+        ProjectDoc.model_validate(doc)
 
 
 def test_dotted_link_with_star_markers(doc: dict[str, Any]) -> None:

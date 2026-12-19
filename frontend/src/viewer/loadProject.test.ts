@@ -9,7 +9,7 @@ describe('readEmbeddedProject', () => {
   })
 
   it('rejects an unfilled template, broken JSON and foreign data', () => {
-    for (const text of ['__PLACEHOLDER__', '{"schemaVersion": 1', 'null', '[]', JSON.stringify({ ...testDoc(), schemaVersion: 6 }), JSON.stringify({ ...testDoc(), rootMapId: 'nope' }), null]) {
+    for (const text of ['__PLACEHOLDER__', '{"schemaVersion": 1', 'null', '[]', JSON.stringify({ ...testDoc(), schemaVersion: 7 }), JSON.stringify({ ...testDoc(), rootMapId: 'nope' }), null]) {
       expect(readEmbeddedProject(text).ok).toBe(false)
     }
   })

@@ -32,25 +32,37 @@ export function duplicateStyle(draft: DocDraft, kind: StyleKind, id: string): st
   return copy.id
 }
 
-/** How many elements use a style. */
+/** How many elements use a style: those that name it, and for the first style, the default, those that name none. */
 export function styleUsage(doc: ProjectDoc, kind: StyleKind, id: string): number {
+  const isDefault = doc.styles[kind][0]?.id === id
+  const uses = (ref: string | null) => ref === id || (isDefault && ref === null)
   let count = 0
   for (const map of doc.maps) {
+    // a world with no style of its own in a group with one takes the group's
+    const styledGroups = new Set(map.elements.filter((e) => e.kind === 'group' && e.worldStyleId !== null).map((e) => e.id))
     for (const e of map.elements) {
-      if (kind === 'world' && ((e.kind === 'world' && e.styleId === id) || (e.kind === 'group' && e.worldStyleId === id))) count++
-      if (kind === 'link' && e.kind === 'link' && e.styleId === id) count++
+      if (kind === 'world' && e.kind === 'world') {
+        const fromGroup = e.styleId === null && e.groupId !== null && styledGroups.has(e.groupId)
+        if (!fromGroup && uses(e.styleId)) count++
+      }
+      if (kind === 'world' && e.kind === 'group' && uses(e.worldStyleId)) count++
+      if (kind === 'link' && e.kind === 'link' && uses(e.styleId)) count++
       if (kind === 'text') {
-        if (e.kind === 'text' && e.styleId === id) count++
-        if (e.kind === 'world' && e.label.textStyleId === id) count++
-        if (e.kind === 'group' && e.label.textStyleId === id) count++
+        if (e.kind === 'text' && uses(e.styleId)) count++
+        if (e.kind === 'world' && uses(e.label.textStyleId)) count++
+        if (e.kind === 'group' && uses(e.label.textStyleId)) count++
       }
     }
   }
   return count
 }
 
-/** Delete a style; elements that used it fall back to the next level of inheritance. */
+/**
+ * Delete a style; elements that used it fall back to the next level of inheritance. The last style of a kind stays:
+ * an element with no style uses the first one.
+ */
 export function deleteStyle(draft: DocDraft, kind: StyleKind, id: string): void {
+  if (draft.styles[kind].length <= 1) return
   if (kind === 'world') draft.styles.world = draft.styles.world.filter((s) => s.id !== id)
   if (kind === 'link') draft.styles.link = draft.styles.link.filter((s) => s.id !== id)
   if (kind === 'text') draft.styles.text = draft.styles.text.filter((s) => s.id !== id)

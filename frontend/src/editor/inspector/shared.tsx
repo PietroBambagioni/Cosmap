@@ -1,4 +1,5 @@
-import type { MapDoc, MapElement } from '../../model/types'
+import type { StyleKind } from '../../model/styleCommands'
+import type { MapDoc, MapElement, ProjectDoc } from '../../model/types'
 import { useDocument, type DocDraft } from '../../store/document'
 import { Section, Select } from '../../ui/fields'
 import { deleteSelection } from '../actions'
@@ -7,6 +8,19 @@ import { MoveToSubmap } from './MapLinksFields'
 
 export type DraftElement = DocDraft['maps'][number]['elements'][number]
 export type DraftOf<K extends MapElement['kind']> = Extract<DraftElement, { kind: K }>
+
+/**
+ * The options of a style menu, and the option an element with a given style shows. With no style an element uses the
+ * first style, the default, and shows it. `inherit` labels the empty choice where no style means another element's
+ * (a group's), and keeps it in the menu.
+ */
+export function styleMenu(ctx: Pick<ProjectDoc, 'styles'>, kind: StyleKind, inherit?: string) {
+  const styles = (ctx.styles[kind] as { id: string; name: string }[]).map((s) => ({ value: s.id, label: s.name }))
+  return {
+    options: inherit === undefined ? styles : [{ value: '', label: inherit }, ...styles],
+    shown: (styleId: string | null) => styleId ?? (inherit === undefined ? (styles[0]?.value ?? '') : ''),
+  }
+}
 
 /** Apply an edit to one element of the current document. */
 export function editElement<K extends MapElement['kind']>(id: string, kind: K, edit: (element: DraftOf<K>) => void, gesture?: string) {

@@ -8,7 +8,7 @@ import { useEditor } from '../../store/editor'
 import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../../ui/fields'
 import { FillEditor, GlowEditor, StrokeEditor } from '../../ui/paintFields'
 import { TextLookEditor } from '../LookEditors'
-import { Details, editElement, type DraftOf } from './shared'
+import { Details, editElement, styleMenu, type DraftOf } from './shared'
 
 const DEFAULT_STROKE = { paint: { type: 'solid' as const, color: '#d9c48a' }, width: 2, dash: null, opacity: 1 }
 
@@ -333,6 +333,7 @@ export function PlacementFields({ placement, map, onChange }: { placement: Place
 
 export function TextInspector({ text, map }: { text: TextLabel; map: MapDoc }) {
   const doc = useDoc()
+  const textStyles = styleMenu(doc, 'text')
   const focus = useEditor((s) => s.focusRequest === text.id)
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -361,8 +362,8 @@ export function TextInspector({ text, map }: { text: TextLabel; map: MapDoc }) {
       <Section title="Style">
         <Select
           label="Text style"
-          value={text.styleId ?? ''}
-          options={[{ value: '', label: 'Default' }, ...doc.styles.text.map((s) => ({ value: s.id, label: s.name }))]}
+          value={textStyles.shown(text.styleId)}
+          options={textStyles.options}
           onChange={(v) => edit((t) => void (t.styleId = v || null))}
         />
         <Details title="Overrides">

@@ -22,8 +22,16 @@ RING: dict[str, Any] = {
 }
 
 
+def as_v5(doc: dict[str, Any]) -> dict[str, Any]:
+    """The same document in schema version 5, where an element with no style used the defaults: Name was not needed."""
+    doc["styles"]["text"] = [s for s in doc["styles"]["text"] if s["id"] != "ts-name"]
+    doc["schemaVersion"] = 5
+    return doc
+
+
 def as_v4(doc: dict[str, Any]) -> dict[str, Any]:
     """The same document in schema version 4, where submaps had no frame."""
+    doc = as_v5(doc)
     for map_doc in doc["maps"]:
         if map_doc["parent"] is not None:
             del map_doc["parent"]["frame"]
@@ -98,6 +106,40 @@ def test_v4_submaps_are_framed_about_what_they_hold(doc: dict[str, Any]) -> None
     # an empty submap gets a frame about the origin
     sub["elements"] = []
     assert migrate(as_v4(copy.deepcopy(doc)))["maps"][1]["parent"]["frame"] == {"center": {"x": 0, "y": 0}, "radius": 400}
+    assert ProjectDoc.model_validate(upgraded).schema_version == SCHEMA_VERSION
+
+
+def test_v5_styles_that_look_like_the_defaults_come_first(doc: dict[str, Any]) -> None:
+    # a starter project: Core and Path already come first, and no text style looks like the defaults
+    assert migrate(as_v5(copy.deepcopy(doc))) == doc
+
+    old = as_v5(copy.deepcopy(doc))
+    old["styles"]["link"].reverse()  # Root, River, Path
+    old["styles"]["world"] = [s for s in old["styles"]["world"] if s["id"] != "ws-core"]
+    old["styles"]["world"].append({"id": "ws-plain", "name": "Mine", "look": dict.fromkeys(old["defaults"]["world"])})
+    upgraded = migrate(old)
+    assert [s["id"] for s in upgraded["styles"]["link"]] == ["ls-path", "ls-root", "ls-river"]
+    # the empty world style the user made looks like the defaults: it comes first, and no other is added
+    assert [s["id"] for s in upgraded["styles"]["world"]][:2] == ["ws-plain", "ws-verdant"]
+    assert len(upgraded["styles"]["world"]) == 6
+    assert upgraded["styles"]["text"][0] == {"id": "ts-name", "name": "Name", "look": dict.fromkeys(doc["defaults"]["text"])}
+    assert integrity_issues(ProjectDoc.model_validate(upgraded)) == []
+
+
+def test_v5_style_put_first_gets_an_id_of_its_own(doc: dict[str, Any]) -> None:
+    old = as_v5(copy.deepcopy(doc))
+    old["styles"]["text"][0]["id"] = "ts-name"  # Title, under the id the new style would take
+    upgraded = migrate(old)
+    assert [s["id"] for s in upgraded["styles"]["text"]] == ["ts-name-2", "ts-name", "ts-label"]
+
+
+def test_v5_kind_with_no_style_gets_one(doc: dict[str, Any]) -> None:
+    old = as_v5(copy.deepcopy(doc))
+    old["styles"]["link"] = []
+    for element in (e for m in old["maps"] for e in m["elements"] if e["kind"] == "link"):
+        element["styleId"] = None
+    upgraded = migrate(old)
+    assert [(s["id"], s["name"]) for s in upgraded["styles"]["link"]] == [("ls-plain", "Plain")]
     assert ProjectDoc.model_validate(upgraded).schema_version == SCHEMA_VERSION
 
 

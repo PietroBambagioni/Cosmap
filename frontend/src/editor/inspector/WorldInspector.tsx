@@ -8,7 +8,7 @@ import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../
 import { EmblemEditor } from '../emblem/EmblemEditor'
 import { WorldLookEditor } from '../LookEditors'
 import { ExitFields, SubmapFields } from './MapLinksFields'
-import { Details, editElement, type DraftOf } from './shared'
+import { Details, editElement, styleMenu, type DraftOf } from './shared'
 
 export function WorldInspector({ world }: { world: World }) {
   const doc = useDoc()
@@ -16,6 +16,8 @@ export function WorldInspector({ world }: { world: World }) {
   const map = getMap(doc, mapId)
   const groups = (map?.elements ?? []).filter((e): e is Group => e.kind === 'group')
   const group = groups.find((g) => g.id === world.groupId)
+  const worldStyles = styleMenu(doc, 'world', group ? `From group (${group.name})` : undefined)
+  const textStyles = styleMenu(doc, 'text')
   const edit = (fn: (w: DraftOf<'world'>) => void, gesture?: string) => editElement(world.id, 'world', fn, gesture)
   const inherited = resolveWorldLook(doc, { ...world, overrides: EMPTY_WORLD_LOOK }, group)
   const [editingEmblem, setEditingEmblem] = useState(false)
@@ -36,8 +38,8 @@ export function WorldInspector({ world }: { world: World }) {
       <Section title="Style">
         <Select
           label="World style"
-          value={world.styleId ?? ''}
-          options={[{ value: '', label: group ? `From group (${group.name})` : 'Default' }, ...doc.styles.world.map((s) => ({ value: s.id, label: s.name }))]}
+          value={worldStyles.shown(world.styleId)}
+          options={worldStyles.options}
           onChange={(v) => edit((w) => void (w.styleId = v || null))}
         />
         <Select
@@ -71,8 +73,8 @@ export function WorldInspector({ world }: { world: World }) {
           />
           <Select
             label="Text style"
-            value={world.label.textStyleId ?? ''}
-            options={[{ value: '', label: 'Default' }, ...doc.styles.text.map((s) => ({ value: s.id, label: s.name }))]}
+            value={textStyles.shown(world.label.textStyleId)}
+            options={textStyles.options}
             onChange={(v) => edit((w) => void (w.label.textStyleId = v || null))}
           />
         </div>

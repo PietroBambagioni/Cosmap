@@ -14,7 +14,7 @@ import { Affordances } from '../explore/Affordances'
 import { Breadcrumb } from '../explore/Breadcrumb'
 import { crossByZoom } from '../explore/navigation'
 import { ExploreOverlay } from '../explore/ExploreOverlay'
-import { useRouteResult } from '../explore/useRouteResult'
+import { useReachResult, useRouteResult } from '../explore/useRouteResult'
 import { useExplore } from '../store/explore'
 import { LinkPicker } from './LinkPicker'
 import { Overlay } from './Overlay'
@@ -115,6 +115,8 @@ function CanvasContent({ svgRef, size, map, camera }: ContentProps) {
   const mode = useEditor((s) => s.mode)
   const selection = useEditor((s) => s.selection)
   const route = useRouteResult()
+  const reach = useReachResult()
+  const avoid = useExplore((s) => s.route.avoid)
   const loreId = useExplore((s) => s.loreId)
   // exploring always shows the map as its zoom ranges say
   const showAll = useEditor((s) => s.mode === 'edit' && s.showAllZoomLevels)
@@ -221,7 +223,7 @@ function CanvasContent({ svgRef, size, map, camera }: ContentProps) {
         {mode === 'edit' ? (
           <Overlay map={map} selection={selection} zoom={camera.zoom} marquee={ui.marquee} linkPreview={ui.linkPreview} />
         ) : (
-          <ExploreOverlay map={map} ctx={doc} zoom={camera.zoom} route={route} loreId={loreId} />
+          <ExploreOverlay map={map} ctx={doc} zoom={camera.zoom} route={route} reach={reach} avoid={avoid} loreId={loreId} />
         )}
       </g>
     </DefPrefix.Provider>

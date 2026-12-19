@@ -441,11 +441,11 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
     if (!current) return
     const editor = useEditor.getState()
     if (current.type === 'explore' && !current.moved) {
-      // a click: pick a route end, or open the lore of what was clicked
+      // a click: pick a world for the route, or open the lore of what was clicked
       const found = current.hit ? findElement(currentDoc(), current.hit) : undefined
       const explore = useExplore.getState()
       const kind = found?.element.kind
-      if (explore.route.picking && kind === 'world') explore.setRouteEnd(explore.route.picking, found!.element.id)
+      if (explore.route.picking && kind === 'world') explore.pickWorld(found!.element.id)
       else explore.setLore(kind === 'world' || kind === 'link' || kind === 'group' || kind === 'region' ? found!.element.id : null)
     } else if (current.type === 'door' && !current.moved) {
       goToMap(current.mapId, current.worldId)

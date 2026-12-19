@@ -50,12 +50,15 @@ function StyleList({ kind }: { kind: StyleKind }) {
         Add {kind} style
       </button>
       <ul className="style-list">
-        {styles.map((style) => (
+        {styles.map((style, i) => (
           <StyleItem
             key={style.id}
             kind={kind}
             id={style.id}
             name={style.name}
+            isDefault={i === 0}
+            // what the elements that use it take once it is gone: the default, or the next style if it is the default
+            fallback={styles.length > 1 ? styles[i === 0 ? 1 : 0]!.name : null}
             usage={styleUsage(doc, kind, style.id)}
             open={open === style.id}
             onToggle={() => setOpen(open === style.id ? null : style.id)}
@@ -66,7 +69,26 @@ function StyleList({ kind }: { kind: StyleKind }) {
   )
 }
 
-function StyleItem({ kind, id, name, usage, open, onToggle }: { kind: StyleKind; id: string; name: string; usage: number; open: boolean; onToggle: () => void }) {
+function StyleItem({
+  kind,
+  id,
+  name,
+  isDefault,
+  fallback,
+  usage,
+  open,
+  onToggle,
+}: {
+  kind: StyleKind
+  id: string
+  name: string
+  isDefault: boolean
+  /** The style that takes this one's place when it is deleted; null for the only style, which cannot be. */
+  fallback: string | null
+  usage: number
+  open: boolean
+  onToggle: () => void
+}) {
   const doc = useDoc()
   const apply = useDocument((s) => s.apply)
   const [confirming, setConfirming] = useState(false)
@@ -82,13 +104,18 @@ function StyleItem({ kind, id, name, usage, open, onToggle }: { kind: StyleKind;
           {open ? '▾' : '▸'}
         </button>
         <TextField className="layer-name" aria-label="Style name" value={name} maxLength={200} onCommit={(v, g) => editStyle((s) => void (s.name = v), g)} />
+        {isDefault && (
+          <span className="muted" title="Elements with no style of their own use the first style">
+            default
+          </span>
+        )}
         <span className="muted count" title="Elements using this style">
           {usage}
         </span>
         <button className="icon" aria-label={`Duplicate ${name}`} onClick={() => apply((d) => void duplicateStyle(d, kind, id))}>
           ⧉
         </button>
-        {!confirming && (
+        {!confirming && fallback !== null && (
           <button className="icon" aria-label={`Delete ${name}`} onClick={() => setConfirming(true)}>
             ×
           </button>
@@ -96,7 +123,10 @@ function StyleItem({ kind, id, name, usage, open, onToggle }: { kind: StyleKind;
       </div>
       {confirming && (
         <div className="row confirm">
-          <span>{usage > 0 ? `${usage} elements use it and will inherit instead.` : 'Delete this style?'}</span>
+          <span>
+            {usage > 0 ? `${usage} elements use it and will use ${fallback} instead.` : 'Delete this style?'}
+            {isDefault && ` ${fallback} becomes the default.`}
+          </span>
           <button className="danger" onClick={() => apply((d) => deleteStyle(d, kind, id))}>
             Delete
           </button>
@@ -144,7 +174,7 @@ function DefaultsEditor() {
   const [section, setSection] = useState<'world' | 'link' | 'text'>('world')
   return (
     <div>
-      <p className="muted hint">What every element uses unless a style or an override says otherwise.</p>
+      <p className="muted hint">What every style builds on: a field a style leaves unset comes from here. No element uses these as they are; one with no style uses the first style.</p>
       <div className="row segmented">
         {(['world', 'link', 'text'] as const).map((s) => (
           <button key={s} className={section === s ? 'active' : ''} onClick={() => setSection(s)}>

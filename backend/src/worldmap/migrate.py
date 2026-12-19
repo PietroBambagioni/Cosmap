@@ -7,6 +7,7 @@ document of one version (camelCase JSON, valid when it was written) to the next.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from typing import Any
 
@@ -95,7 +96,32 @@ def _v4_to_v5(doc: Json) -> Json:
     return doc
 
 
-_STEPS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5}
+# the empty style put first in a kind where no style looks like the defaults: (id, name)
+_FIRST_STYLES = {"world": ("ws-plain", "Plain"), "link": ("ls-plain", "Plain"), "text": ("ts-name", "Name")}
+
+
+def _v5_to_v6(doc: Json) -> Json:
+    """Elements with no style use the first style of their kind, no longer the project defaults as they are.
+
+    So that nothing changes look, the first style that looks just like the defaults moves to the top of its list;
+    where none does, an empty style, which takes every field from the defaults, is put there.
+    """
+    for kind, (style_id, name) in _FIRST_STYLES.items():
+        base = doc["defaults"][kind]
+        styles = doc["styles"][kind]
+        twin = next((s for s in styles if base | {k: v for k, v in s["look"].items() if v is not None} == base), None)
+        if twin is None:
+            taken = {s["id"] for s in styles}
+            candidates = itertools.chain([style_id], (f"{style_id}-{n}" for n in itertools.count(2)))
+            unique = next(i for i in candidates if i not in taken)
+            twin = {"id": unique, "name": name, "look": dict.fromkeys(base)}
+        else:
+            styles.remove(twin)
+        styles.insert(0, twin)
+    return doc
+
+
+_STEPS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5, 5: _v5_to_v6}
 
 
 def migrate(doc: Json) -> Json:

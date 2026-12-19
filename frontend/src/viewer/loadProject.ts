@@ -21,7 +21,7 @@ function isProjectDoc(data: unknown): data is ProjectDoc {
   if (typeof data !== 'object' || data === null) return false
   const doc = data as Partial<ProjectDoc>
   return (
-    doc.schemaVersion === 5 &&
+    doc.schemaVersion === 6 &&
     typeof doc.rootMapId === 'string' &&
     Array.isArray(doc.maps) &&
     doc.maps.some((m) => m?.id === doc.rootMapId && Array.isArray(m.elements) && Array.isArray(m.layers)) &&
