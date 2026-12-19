@@ -6,10 +6,16 @@ import { edgeColor } from '../render/paint'
 import { currentDoc } from '../store/document'
 import { useEditor } from '../store/editor'
 import { saveNow, useProject } from '../store/project'
-import { downloadBlob, fileSlug, measureExport, renderPng } from './png'
+import { downloadBlob, fileSlug, measureExport, renderImage } from './png'
 import { pngSize } from './pngMath'
 
 const SCALES = [1, 2, 4, 8] as const
+/** Pixels on the longer side of each map page of the PDF atlas. */
+const PDF_RESOLUTIONS = [
+  { px: 2048, label: 'Draft' },
+  { px: 4096, label: 'Standard' },
+  { px: 8192, label: 'High' },
+] as const
 
 function canvasSvg(): SVGSVGElement | null {
   return document.querySelector<SVGSVGElement>('svg[data-testid="canvas"]')
@@ -17,7 +23,9 @@ function canvasSvg(): SVGSVGElement | null {
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [scale, setScale] = useState<number>(2)
-  const [busy, setBusy] = useState<'png' | 'viewer' | null>(null)
+  const [pdfSide, setPdfSide] = useState<number>(4096)
+  const [busy, setBusy] = useState<'png' | 'pdf' | 'viewer' | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
   const dialog = useRef<HTMLDivElement>(null)
   // Keep focus inside, so Escape closes the dialog and no key reaches the map behind it: on opening, and after
   // an export, when the button that was clicked has been disabled and so has dropped focus.
@@ -32,7 +40,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   })
   const size = area ? pngSize(area, scale) : null
 
-  const run = async (kind: 'png' | 'viewer', job: () => Promise<void>) => {
+  const run = async (kind: 'png' | 'pdf' | 'viewer', job: () => Promise<void>) => {
     setBusy(kind)
     setError(null)
     try {
@@ -41,6 +49,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(null)
+      setProgress(null)
     }
   }
 
@@ -49,8 +58,16 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       const svg = canvasSvg()
       const map = getMap(currentDoc(), useEditor.getState().mapId)
       if (!svg || !area || !size || !map) throw new Error('the map is not drawn')
-      const blob = await renderPng(svg, area, edgeColor(map.background), size)
+      const blob = await renderImage(svg, area, edgeColor(map.background), size)
       downloadBlob(blob, `${fileSlug(currentDoc().name)}-${fileSlug(map.name)}.png`)
+    })
+
+  const exportPdf = () =>
+    run('pdf', async () => {
+      const { exportAtlas } = await import('./atlas')
+      const doc = currentDoc()
+      const blob = await exportAtlas(doc, pdfSide, setProgress)
+      downloadBlob(blob, `${fileSlug(doc.name)}.pdf`)
     })
 
   const exportViewer = () =>
@@ -100,6 +117,28 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
             {size?.capped && <p className="muted hint">Reduced to fit the browser's limit of 16384 px per side.</p>}
             <button className="primary" onClick={exportPng} disabled={busy !== null || !size}>
               {busy === 'png' ? 'Rendering…' : 'Download PNG'}
+            </button>
+          </section>
+          <section>
+            <h3>Atlas (PDF)</h3>
+            <p className="muted hint">
+              Every map on its own page, with every zoom level shown, then the lore. Worlds, enter badges and doors lead where they do in the
+              explore mode. Opens in any PDF reader.
+            </p>
+            <div className="row">
+              <label className="field">
+                <span>Resolution</span>
+                <select aria-label="Resolution" value={pdfSide} onChange={(e) => setPdfSide(Number(e.target.value))}>
+                  {PDF_RESOLUTIONS.map((r) => (
+                    <option key={r.px} value={r.px}>
+                      {r.label}, {r.px} px
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <button className="primary" onClick={exportPdf} disabled={busy !== null}>
+              {busy === 'pdf' ? (progress ?? 'Preparing…') : 'Download PDF'}
             </button>
           </section>
           <section>

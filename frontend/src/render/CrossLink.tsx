@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { unit } from '../model/bezier'
-import type { Exit } from '../model/exits'
+import { doorBadge, type Exit } from '../model/exits'
 import type { Crossing } from '../model/frame'
 import { distance, scale } from '../model/geometry'
 import type { Circle } from '../model/linkPath'
@@ -66,12 +66,7 @@ interface DoorProps {
 
 /** Where a link leaves through the frame: a mark on it, and outside, a badge that leads to the other end. */
 function Door({ at, normal, size, color, name, linkId, end, mapId, worldId }: DoorProps) {
-  const label = `⇢ ${name || 'Unnamed world'}`
-  const w = (label.length * 6.4 + 14) * size
-  const h = 18 * size
-  // the badge stands off the frame along the normal, however it is turned
-  const off = 8 * size + Math.abs(normal.x) * (w / 2) + Math.abs(normal.y) * (h / 2)
-  const c = { x: at.x + normal.x * off, y: at.y + normal.y * off }
+  const { label, center: c, w, h } = doorBadge(at, normal, size, name)
   const n = unit(normal)
   return (
     <g className="door exit-badge" data-door={linkId} data-end={end} data-exit-map={mapId} data-exit-world={worldId}>

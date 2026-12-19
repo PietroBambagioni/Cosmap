@@ -1,5 +1,5 @@
 /** Links that leave a map: between one of its worlds and a world of any other map. */
-import type { Link, MapDoc, ProjectDoc, World } from './types'
+import type { Link, MapDoc, Point, ProjectDoc, World } from './types'
 
 export interface Exit {
   link: Link
@@ -10,6 +10,16 @@ export interface Exit {
   otherName: string
   /** Direction of the stub, degrees clockwise from +x. */
   angle: number
+}
+
+/** The badge outside a door that names where it leads: its text, center and size, standing off the frame along `normal`. */
+export function doorBadge(at: Point, normal: Point, size: number, name: string): { label: string; center: Point; w: number; h: number } {
+  const label = `⇢ ${name || 'Unnamed world'}`
+  const w = (label.length * 6.4 + 14) * size
+  const h = 18 * size
+  // the badge stands off the frame along the normal, however it is turned
+  const off = 8 * size + Math.abs(normal.x) * (w / 2) + Math.abs(normal.y) * (h / 2)
+  return { label, center: { x: at.x + normal.x * off, y: at.y + normal.y * off }, w, h }
 }
 
 /** Default stub directions fan out from up-right, so several exits of one world don't overlap. */

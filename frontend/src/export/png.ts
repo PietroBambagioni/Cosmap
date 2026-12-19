@@ -98,8 +98,17 @@ export async function standaloneSvg(svg: SVGSVGElement, area: Rect, background: 
   return new XMLSerializer().serializeToString(doc)
 }
 
-/** Render the map on screen to a PNG blob of `size`. */
-export async function renderPng(svg: SVGSVGElement, area: Rect, background: string, size: PngSize): Promise<Blob> {
+/** An encoding the browser's canvas can write: PNG, or JPEG at a quality from 0 to 1. */
+export type ImageFormat = { type: 'image/png' } | { type: 'image/jpeg'; quality: number }
+
+/** Render a drawn map (see exportParts) to an image blob of `size`. */
+export async function renderImage(
+  svg: SVGSVGElement,
+  area: Rect,
+  background: string,
+  size: PngSize,
+  format: ImageFormat = { type: 'image/png' },
+): Promise<Blob> {
   const markup = await standaloneSvg(svg, area, background, size)
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }))
   try {
@@ -113,7 +122,11 @@ export async function renderPng(svg: SVGSVGElement, area: Rect, background: stri
     if (!ctx) throw new Error('this browser cannot draw a canvas that large')
     ctx.drawImage(image, 0, 0, size.width, size.height)
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the browser could not encode the PNG (too large?)'))), 'image/png'),
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('the browser could not encode the image (too large?)'))),
+        format.type,
+        format.type === 'image/jpeg' ? format.quality : undefined,
+      ),
     )
   } finally {
     URL.revokeObjectURL(url)

@@ -60,7 +60,7 @@ export function fitCamera(bounds: Rect | null, size: Size, padding = 80): Camera
 }
 
 /** The area the map background covers: the content plus a margin, never smaller than a default poster. */
-function posterRect(map: MapDoc): Rect {
+export function posterRect(map: MapDoc): Rect {
   const base = { x: -800, y: -600, w: 1600, h: 1200 }
   const r = unionRects([base, ...(contentBounds(map) ? [contentBounds(map)!] : [])])!
   const margin = 300
@@ -228,7 +228,7 @@ function CanvasContent({ svgRef, size, map, camera }: ContentProps) {
   )
 }
 
-function Background({ map, rect }: { map: MapDoc; rect: Rect }) {
+export function Background({ map, rect }: { map: MapDoc; rect: Rect }) {
   const id = useDefId()('background')
   const outline = useMemo(() => rectPolygon(rect), [rect])
   return (
