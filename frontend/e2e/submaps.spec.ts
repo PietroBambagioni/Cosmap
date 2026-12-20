@@ -196,9 +196,9 @@ test('selected worlds move into a new submap; the maps tab lists, renames and op
   expect(saved.doc.maps[0].elements.find((e: { id: string }) => e.id === 'bc').source).toEqual({ mapId: sub.id, worldId: 'B' })
 
   await page.getByRole('tab', { name: 'Maps' }).click()
-  const tree = page.getByRole('tree', { name: 'Maps' })
-  await expect(tree.getByRole('treeitem')).toHaveCount(2)
-  await expect(tree.getByRole('treeitem').nth(1)).toContainText('Inside New submap · 3 elements')
+  const tree = page.getByRole('list', { name: 'Maps' })
+  await expect(tree.getByRole('listitem')).toHaveCount(2)
+  await expect(tree.getByRole('listitem').nth(1)).toContainText('Inside New submap · 3 elements')
   await tree.getByLabel('Name of New submap').fill('The Hollow')
   await tree.getByRole('button', { name: 'Open The Hollow' }).click()
   await expect(page.getByRole('navigation', { name: 'Map trail' })).toContainText('The Hollow')

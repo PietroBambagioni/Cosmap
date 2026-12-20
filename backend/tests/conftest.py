@@ -11,11 +11,13 @@ from worldmap.defaults import new_project_doc
 from worldmap.main import create_app
 
 FRAME: dict[str, Any] = {"center": {"x": 0, "y": 0}, "radius": 400}
+# the app refuses any Host but a loopback name, TestClient's default "testserver" included
+BASE_URL = "http://127.0.0.1:8765"
 
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(tmp_path / "test.db")) as test_client:
+    with TestClient(create_app(tmp_path / "test.db"), base_url=BASE_URL) as test_client:
         yield test_client
 
 
@@ -55,7 +57,7 @@ def world(id_: str, layer: str, *, group_id: str | None = None, submap_id: str |
         "center": {"x": 0, "y": 0},
         "radius": 20,
         "styleId": None,
-        "overrides": {"fill": None, "border": None, "glow": None, "accent": None},
+        "overrides": {"fill": None, "border": None, "glow": None, "accent": None, "pulse": None},
         "emblem": None,
         "label": {"visible": True, "variant": "plain", "dx": 0, "dy": 30, "textStyleId": None},
         "lore": "",
@@ -100,6 +102,7 @@ def link(id_: str, layer: str, source: tuple[str, str], target: tuple[str, str])
             "wobble",
             "meander",
             "opacity",
+            "flow",
         ]
     )
     return {

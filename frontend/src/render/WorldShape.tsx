@@ -2,6 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { resolveTextLook, resolveWorldLook, type ResolvedTextLook, type StyleContext } from '../model/styles'
 import type { Group, World } from '../model/types'
 import { useDefId } from './ids'
+import { inPhase, useMoving } from './motion'
 import { circlePolygon, circleRect } from '../model/geometry'
 import { discGlow } from '../model/glow'
 import { EmblemParts } from './EmblemShape'
@@ -13,9 +14,11 @@ interface Props {
   world: World
   group: Group | undefined
   ctx: StyleContext
+  /** Whether its label is too small on screen to read: the canvas then hides it (see index.css). */
+  smallLabel?: boolean
 }
 
-export const WorldShape = memo(function WorldShape({ world, group, ctx }: Props) {
+export const WorldShape = memo(function WorldShape({ world, group, ctx, smallLabel = false }: Props) {
   const look = useMemo(() => resolveWorldLook(ctx, world, group), [ctx, world, group])
   const outline = useMemo(() => circlePolygon(world.center, world.radius), [world.center, world.radius])
   const defId = useDefId()
@@ -29,6 +32,9 @@ export const WorldShape = memo(function WorldShape({ world, group, ctx }: Props)
     () => (glow.radius > 0 && glow.opacity > 0 ? discGlow(radius, glow.radius, glow.opacity) : null),
     [radius, glow.radius, glow.opacity],
   )
+  // the glow breathes, `pulse` seconds a breath, once the world is 20 pixels across on screen
+  const glowBox = useMemo(() => (glowDisc && look.pulse > 0 ? circleRect(center, glowDisc.reach) : null), [glowDisc, look.pulse, center])
+  const pulse = useMoving(glowBox, radius, 10) ? look.pulse : 0
   return (
     <g data-id={world.id} className="el el-world">
       <defs>
@@ -42,7 +48,17 @@ export const WorldShape = memo(function WorldShape({ world, group, ctx }: Props)
         )}
       </defs>
       {/* a gradient, not a blur filter, which Safari runs on the CPU at a cost growing with the zoom squared */}
-      {glowDisc && <circle cx={center.x} cy={center.y} r={glowDisc.reach} fill={`url(#${glowId})`} pointerEvents="none" />}
+      {glowDisc && (
+        <circle
+          cx={center.x}
+          cy={center.y}
+          r={glowDisc.reach}
+          fill={`url(#${glowId})`}
+          pointerEvents="none"
+          className={pulse ? 'pulse' : undefined}
+          style={pulse ? { animationDuration: `${pulse}s`, animationDelay: inPhase(pulse) } : undefined}
+        />
+      )}
       <FilledShape
         id={fillId}
         fill={look.fill}
@@ -76,25 +92,27 @@ export const WorldShape = memo(function WorldShape({ world, group, ctx }: Props)
           strokeDasharray={border.dash?.join(' ')}
         />
       )}
-      {world.label.visible && world.name && <WorldLabelView world={world} ctx={ctx} />}
+      {world.label.visible && world.name && <WorldLabel world={world} ctx={ctx} small={smallLabel} />}
     </g>
   )
 })
 
-function WorldLabelView({ world, ctx }: { world: World; ctx: StyleContext }) {
+/** A world's name, plain or on a banner; `small` marks it as too small on screen to read. */
+export function WorldLabel({ world, ctx, small }: { world: World; ctx: StyleContext; small: boolean }) {
   const look = useMemo(() => resolveTextLook(ctx, world.label.textStyleId), [ctx, world.label.textStyleId])
   const x = world.center.x + world.label.dx
   const y = world.center.y + world.label.dy
-  if (world.label.variant === 'banner') return <Banner x={x} y={y} text={world.name} look={look} />
+  const className = small ? 'label-small' : undefined
+  if (world.label.variant === 'banner') return <Banner x={x} y={y} text={world.name} look={look} className={className} />
   return (
-    <text x={x} y={y} textAnchor="middle" dominantBaseline="middle" style={textStyle(look)}>
+    <text x={x} y={y} textAnchor="middle" dominantBaseline="middle" style={textStyle(look)} className={className}>
       {displayText(world.name, look)}
     </text>
   )
 }
 
 /** A ribbon with notched ends behind the text, sized to the rendered text. */
-function Banner({ x, y, text, look }: { x: number; y: number; text: string; look: ResolvedTextLook }) {
+function Banner({ x, y, text, look, className }: { x: number; y: number; text: string; look: ResolvedTextLook; className: string | undefined }) {
   const ref = useRef<SVGTextElement>(null)
   const [width, setWidth] = useState(0)
   const label = displayText(text, look)
@@ -111,7 +129,7 @@ function Banner({ x, y, text, look }: { x: number; y: number; text: string; look
   const bottom = y + h / 2
   const ribbon = `M${left - notch} ${top} H${right + notch} L${right} ${y} L${right + notch} ${bottom} H${left - notch} L${left} ${y} Z`
   return (
-    <g>
+    <g className={className}>
       {width > 0 && (
         <path d={ribbon} fill={look.outline.color} stroke={look.color} strokeWidth={Math.max(1, look.fontSize / 14)} />
       )}

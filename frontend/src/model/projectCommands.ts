@@ -2,6 +2,7 @@
 import type { DocDraft } from '../store/document'
 import { deleteElements } from './commands'
 import { newMap } from './factory'
+import type { Sight } from './flight'
 import { DEFAULT_FRAME } from './frame'
 import { newId } from './ids'
 
@@ -35,6 +36,22 @@ export function deleteRequirement(draft: DocDraft, id: string): void {
   })
 }
 
+/** Keep what the view of a map shows, at the end of the tour. */
+export function addView(draft: DocDraft, mapId: string, sight: Sight): string {
+  const id = newId('view')
+  draft.views.push({ id, name: `View ${draft.views.length + 1}`, mapId, center: sight.center, span: sight.width / 2, caption: '' })
+  return id
+}
+
+/** Move a view one place earlier or later in the tour. */
+export function moveView(draft: DocDraft, id: string, by: -1 | 1): void {
+  const at = draft.views.findIndex((v) => v.id === id)
+  const to = at + by
+  if (at < 0 || to < 0 || to >= draft.views.length) return
+  const [view] = draft.views.splice(at, 1)
+  draft.views.splice(to, 0, view!)
+}
+
 /** The submap a world or group opens, created (empty, named after it) if it has none. */
 export function ensureSubmap(draft: DocDraft, mapId: string, elementId: string): string | null {
   const element = draft.maps.find((m) => m.id === mapId)?.elements.find((e) => e.id === elementId)
@@ -65,5 +82,6 @@ export function removeSubmap(draft: DocDraft, elementId: string): void {
     }
   }
   draft.maps = draft.maps.filter((m) => !doomed.has(m.id))
+  draft.views = draft.views.filter((v) => !doomed.has(v.mapId))
   element.submapId = null
 }

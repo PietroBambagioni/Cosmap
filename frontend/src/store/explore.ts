@@ -25,13 +25,19 @@ interface RouteSettings {
   picking: RoutePick | null
 }
 
-export type ExploreTab = 'Lore' | 'Route'
+export type ExploreTab = 'Lore' | 'Route' | 'Tour'
 
 interface ExploreState {
   tab: ExploreTab
   /** The element whose lore card is open. */
   loreId: string | null
   route: RouteSettings
+  /** The metric the map's links are colored by; null for their own looks. */
+  linkMetricId: string | null
+  /** The view of the tour being shown, by its place in the tour; null when no tour is on. */
+  tourAt: number | null
+  /** Whether the map's motion plays: it starts paused for a reader who asked for less motion. */
+  playing: boolean
   setTab: (tab: ExploreTab) => void
   /** Opening a lore card brings its tab forward. */
   setLore: (id: string | null) => void
@@ -49,6 +55,9 @@ interface ExploreState {
   setHeld: (requirementId: string, held: boolean) => void
   setReachMetric: (metricId: string) => void
   setBudget: (budget: number | null) => void
+  setLinkMetric: (metricId: string | null) => void
+  setTourAt: (at: number | null) => void
+  setPlaying: (playing: boolean) => void
   reset: () => void
 }
 
@@ -71,6 +80,9 @@ export const useExplore = create<ExploreState>()((set, get) => ({
   tab: 'Lore',
   loreId: null,
   route: EMPTY_ROUTE,
+  linkMetricId: null,
+  tourAt: null,
+  playing: !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches),
   setTab: (tab) => set({ tab }),
   setLore: (loreId) => set(loreId ? { loreId, tab: 'Lore' } : { loreId }),
   setFind: (find) => set((s) => ({ route: { ...s.route, find, picking: null } })),
@@ -91,5 +103,8 @@ export const useExplore = create<ExploreState>()((set, get) => ({
   setHeld: (id, held) => set((s) => ({ route: { ...s.route, held: toggled(s.route.held, id, held) } })),
   setReachMetric: (reachMetricId) => set((s) => ({ route: { ...s.route, reachMetricId } })),
   setBudget: (budget) => set((s) => ({ route: { ...s.route, budget } })),
-  reset: () => set({ tab: 'Lore', loreId: null, route: EMPTY_ROUTE }),
+  setLinkMetric: (linkMetricId) => set({ linkMetricId }),
+  setTourAt: (tourAt) => set({ tourAt }),
+  setPlaying: (playing) => set({ playing }),
+  reset: () => set({ tab: 'Lore', loreId: null, route: EMPTY_ROUTE, linkMetricId: null, tourAt: null }),
 }))

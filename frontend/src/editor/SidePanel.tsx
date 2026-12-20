@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ExplorePanel } from '../explore/ExplorePanel'
 import { useEditor } from '../store/editor'
 import { PanelFrame } from '../ui/PanelFrame'
+import { useTabs } from '../ui/useTabs'
 import { Inspector } from './inspector/Inspector'
 import { LayersPanel } from './LayersPanel'
 import { MapsPanel } from './MapsPanel'
@@ -18,16 +19,17 @@ export function SidePanel() {
 
 function EditPanel() {
   const [tab, setTab] = useState<Tab>('Inspector')
+  const aria = useTabs(TABS, tab, setTab)
   return (
     <PanelFrame>
-      <div className="tabs" role="tablist">
+      <div className="tabs" {...aria.list}>
         {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
+          <button key={t} {...aria.tab(t)} className={tab === t ? 'tab active' : 'tab'}>
             {t}
           </button>
         ))}
       </div>
-      <div className="panel-body">
+      <div className="panel-body" {...aria.panel}>
         {tab === 'Inspector' && <Inspector />}
         {tab === 'Layers' && <LayersPanel />}
         {tab === 'Maps' && <MapsPanel />}

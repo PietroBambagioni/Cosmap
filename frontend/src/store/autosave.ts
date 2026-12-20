@@ -1,4 +1,4 @@
-import { ConflictError, InvalidDocumentError } from '../api/client'
+import { ApiError, ConflictError, InvalidDocumentError, describeError } from '../api/client'
 import type { ProjectDoc } from '../model/types'
 
 export type SaveStatus =
@@ -9,8 +9,10 @@ export type SaveStatus =
   | { state: 'conflict' }
   /** The server rejected the document. Retried on the next edit. */
   | { state: 'invalid'; issues: string[] }
-  /** Network or server failure. Retried after a delay. */
+  /** Network failure, server error, timeout or rate limit. Retried after a delay. */
   | { state: 'offline'; message: string }
+  /** The server refused the save for another reason, e.g. the project was deleted (404). Retried on the next edit. */
+  | { state: 'failed'; message: string }
 
 export type SaveFn = (doc: ProjectDoc, baseRevision: number) => Promise<number>
 
@@ -87,9 +89,11 @@ export class Autosaver {
         this.onStatus({ state: 'conflict' })
       } else if (error instanceof InvalidDocumentError) {
         this.onStatus({ state: 'invalid', issues: error.issues })
-      } else {
-        this.onStatus({ state: 'offline', message: error instanceof Error ? error.message : String(error) })
+      } else if (worthRetrying(error)) {
+        this.onStatus({ state: 'offline', message: describeError(error) })
         this.arm(this.retryMs)
+      } else {
+        this.onStatus({ state: 'failed', message: describeError(error) })
       }
     }
   }
@@ -108,4 +112,10 @@ export class Autosaver {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
   }
+}
+
+/** Network errors (fetch rejects without a status), server errors, timeouts and rate limits may pass on their own. */
+function worthRetrying(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true
+  return error.status >= 500 || error.status === 408 || error.status === 429
 }

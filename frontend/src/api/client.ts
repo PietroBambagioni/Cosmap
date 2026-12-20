@@ -33,6 +33,18 @@ export class InvalidDocumentError extends ApiError {
   }
 }
 
+/** A short reason for a failed request, to show after "Not saved: " or "Couldn't open this project: ". */
+export function describeError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 404) return 'project not found on the server'
+    if (error.status >= 500) return `server error (HTTP ${error.status})`
+    return `the server refused the request (HTTP ${error.status}: ${error.message})`
+  }
+  // fetch rejects with a TypeError when the request never got an answer
+  if (error instanceof TypeError) return 'server unreachable'
+  return error instanceof Error ? error.message : String(error)
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,

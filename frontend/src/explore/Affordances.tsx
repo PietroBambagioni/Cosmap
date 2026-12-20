@@ -13,9 +13,12 @@ export const Affordances = memo(function Affordances({ map, zoom, ignoreZoom }: 
         if ((e.kind !== 'world' && e.kind !== 'group') || !e.submapId) return null
         const layer = layers.get(e.layerId)
         if (!layer?.visible || !isShown(layer, e, zoom, ignoreZoom)) return null
+        // on a world, at its rim on the side away from its name (above it unless the name is above), and lifted off the
+        // rim by the badge's own radius: however far out the view is zoomed, the badge never reaches the name
+        const away = e.kind === 'world' && e.label.dy < 0 ? 1 : -1
         const at =
           e.kind === 'world'
-            ? { x: e.center.x + e.radius * 0.72, y: e.center.y + e.radius * 0.72 }
+            ? { x: e.center.x + e.radius * 0.72, y: e.center.y + away * (e.radius * 0.72 + r) }
             : e.label.placement.type === 'point'
               ? { x: e.label.placement.x, y: e.label.placement.y - 22 * px }
               : null

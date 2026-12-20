@@ -4,6 +4,7 @@ import { useDoc, useDocument } from '../../store/document'
 import { Checkbox, NumberField, Section, Select } from '../../ui/fields'
 import { deleteSelection, groupSelection } from '../actions'
 import { WorldLookEditor } from '../LookEditors'
+import { ArrangeFields } from './ArrangeFields'
 import { MoveToSubmap } from './MapLinksFields'
 import { Details, styleMenu, type DraftOf } from './shared'
 
@@ -81,6 +82,7 @@ export function WorldsInspector({ map, worlds }: { map: MapDoc; worlds: World[] 
       <Section title={`${worlds.length} worlds`}>
         <MixedNumber label="Radius" values={worlds.map((w) => w.radius)} min={0} exclusiveMin onCommit={(v, g) => edit((w) => void (w.radius = v), g)} />
       </Section>
+      <ArrangeFields map={map} elements={worlds} />
       <Section title="Style">
         <MixedSelect
           label="World style"

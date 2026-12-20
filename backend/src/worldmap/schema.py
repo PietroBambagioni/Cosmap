@@ -17,7 +17,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from pydantic.alias_generators import to_camel
 
 # Bump together with a step in migrate.py that upgrades stored documents.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 
 
 class Model(BaseModel):
@@ -38,6 +38,7 @@ NonNegative = Annotated[float, Field(ge=0)]
 Positive = Annotated[float, Field(gt=0)]
 Name = Annotated[str, StringConstraints(max_length=200)]
 Lore = Annotated[str, StringConstraints(max_length=200_000)]
+Caption = Annotated[str, StringConstraints(max_length=4000)]
 # SVG path data only: commands, numbers, separators. Rendered as an attribute.
 PathData = Annotated[
     str,
@@ -143,6 +144,7 @@ class WorldLook(Model):
     border: Stroke | None
     glow: Glow | None
     accent: Color | None  # emblem tint
+    pulse: Annotated[float, Field(ge=0, le=60)] | None  # seconds per breath of the glow, in Explore mode; 0 = still
 
 
 Marker = Literal["none", "arrow", "diamond", "dot", "star"]
@@ -174,6 +176,7 @@ class LinkLook(Model):
     wobble: UnitInterval | None  # 0 = smooth, >0 = organic displacement (roots)
     meander: UnitInterval | None  # 0 = the course as drawn, >0 = a river's bends about it
     opacity: UnitInterval | None
+    flow: Annotated[float, Field(ge=0, le=1000)] | None  # map units a second a one-way link flows at, in Explore mode; 0 = still
 
 
 FontFamily = Literal["Cinzel", "Cormorant Garamond", "IM Fell English"]
@@ -463,6 +466,7 @@ class Ornament(ElementBase):
     glow: Glow | None
     ticks: Ticks | None
     motif: Motif
+    spin: Annotated[float, Field(ge=-360, le=360)]  # degrees a second it turns, in Explore mode; < 0 = counter-clockwise
 
     @model_validator(mode="after")
     def _arc_span(self) -> Self:
@@ -541,8 +545,20 @@ class Requirement(Model):
     name: Name
 
 
+class View(Model):
+    """A framing of one map, kept to come back to; in their order, the views are the project's tour. Whatever the
+    screen's shape, it shows the circle of `span` about `center` whole."""
+
+    id: Id
+    name: Name
+    map_id: Id
+    center: Point
+    span: Positive  # radius, in the map's units, of what has to be in view
+    caption: Caption  # Markdown, shown with the view in the tour
+
+
 class ProjectDoc(Model):
-    schema_version: Literal[6]
+    schema_version: Literal[8]
     name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     root_map_id: Id
     maps: Annotated[list[MapDoc], Field(min_length=1)]
@@ -550,3 +566,4 @@ class ProjectDoc(Model):
     defaults: Defaults
     metrics: list[Metric]
     requirements: list[Requirement]
+    views: Annotated[list[View], Field(max_length=500)]

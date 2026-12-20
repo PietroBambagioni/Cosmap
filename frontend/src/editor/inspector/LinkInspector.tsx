@@ -1,6 +1,9 @@
+import { useEffect, useRef } from 'react'
+import { findElement } from '../../model/selectors'
 import { EMPTY_LINK_LOOK, resolveLinkLook } from '../../model/styles'
-import type { Link } from '../../model/types'
+import type { Link, World } from '../../model/types'
 import { useDoc } from '../../store/document'
+import { useEditor } from '../../store/editor'
 import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../../ui/fields'
 import { LinkLookEditor } from '../LookEditors'
 import { Details, editElement, styleMenu, type DraftOf } from './shared'
@@ -17,15 +20,55 @@ export function LinkInspector({ link }: { link: Link }) {
     }
     return '?'
   }
+  // a link just made from the keyboard: its name is the next thing to give it
+  const focus = useEditor((s) => s.focusRequest === link.id)
+  const nameField = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!focus) return
+    nameField.current?.focus()
+    useEditor.getState().requestFocus(null)
+  }, [focus])
+  const map = findElement(doc, link.id)?.map
+  const worlds = (map?.elements ?? []).filter((e): e is World => e.kind === 'world').sort((a, b) => a.name.localeCompare(b.name))
+  /** An end on the link's own map can be moved to another of its worlds; an end in another map is shown as it is. */
+  const endField = (end: 'source' | 'target', label: string) => {
+    const at = link[end]
+    if (!map || at.mapId !== map.id) {
+      return (
+        <label className="field">
+          <span>{label}</span>
+          <select disabled value="">
+            <option value="">
+              {worldName(at.worldId)} ({doc.maps.find((m) => m.id === at.mapId)?.name ?? '?'})
+            </option>
+          </select>
+        </label>
+      )
+    }
+    const other = link[end === 'source' ? 'target' : 'source'].worldId
+    return (
+      <Select
+        label={label}
+        value={at.worldId}
+        options={worlds.filter((w) => w.id !== other).map((w) => ({ value: w.id, label: w.name || 'Unnamed world' }))}
+        onChange={(worldId) => edit((l) => void (l[end] = { mapId: map.id, worldId }))}
+      />
+    )
+  }
   return (
     <>
       <Section title="Link">
         <p className="muted">
           {worldName(link.source.worldId)} {link.direction === 'both' ? '⟷' : '→'} {worldName(link.target.worldId)}
         </p>
+        <div className="row">
+          {endField('source', 'From')}
+          {endField('target', 'To')}
+        </div>
         <label className="field">
           <span>Name</span>
           <TextField
+            ref={nameField}
             aria-label="Link name"
             value={link.name}
             allowBlank

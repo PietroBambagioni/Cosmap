@@ -106,7 +106,7 @@ def test_ornament_motifs_are_checked(client: TestClient, doc: dict[str, Any]) ->
     base = {
         "kind": "ornament", "id": "o1", "layerId": "root-worlds", "minZoom": None, "maxZoom": None,
         "center": {"x": 0, "y": 0}, "radius": 100, "startAngle": 0, "endAngle": 360,
-        "stroke": {"paint": gold, "width": 2, "dash": None, "opacity": 1}, "doubleGap": 0, "glow": None, "ticks": None,
+        "stroke": {"paint": gold, "width": 2, "dash": None, "opacity": 1}, "doubleGap": 0, "glow": None, "ticks": None, "spin": 0,
     }
     motifs = [
         {"type": "sun", "rays": 16, "length": 40, "style": "mixed", "fill": gold},

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ConflictError, InvalidDocumentError } from '../api/client'
+import { ApiError, ConflictError, InvalidDocumentError } from '../api/client'
 import type { ProjectDoc } from '../model/types'
 import { Autosaver, type SaveStatus } from './autosave'
 
@@ -101,6 +101,34 @@ describe('Autosaver', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(save).toHaveBeenCalledTimes(2)
     expect(statuses.at(-1)).toBe('saved')
+  })
+
+  it.each([500, 503, 408, 429])('retries after HTTP %i', async (status) => {
+    const save = vi.fn().mockRejectedValueOnce(new ApiError(status, 'x')).mockResolvedValue(4)
+    const { saver, statuses } = setup(save)
+    saver.schedule(doc('a'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(statuses.at(-1)).toBe('offline')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(statuses.at(-1)).toBe('saved')
+  })
+
+  it('stops retrying on other client errors, says what went wrong, and tries again on the next edit', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new ApiError(404, "project 'p' not found")).mockResolvedValue(4)
+    const reported: SaveStatus[] = []
+    const saver = new Autosaver({ revision: 3, save, onStatus: (s) => reported.push(s), delayMs: 100, retryMs: 1000 })
+    saver.baseline(doc('loaded'))
+    saver.schedule(doc('a'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(reported.at(-1)).toEqual({ state: 'failed', message: 'project not found on the server' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(saver.dirty).toBe(true)
+    saver.schedule(doc('b'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(reported.at(-1)).toEqual({ state: 'saved' })
   })
 
   it('reports an invalid document and retries on the next edit only', async () => {

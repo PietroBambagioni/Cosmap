@@ -29,7 +29,10 @@ export async function openProject(projectId: string): Promise<void> {
     revision: project.revision,
     save: async (doc, baseRevision) => (await api.saveProject(projectId, baseRevision, doc)).revision,
     onStatus: (status) => {
-      if (saver === autosaver) useProject.setState({ status })
+      if (saver !== autosaver) return
+      useProject.setState({ status })
+      // saving has stopped for good: further edits could only be lost
+      if (status.state === 'conflict') useDocument.getState().setReadOnly(true)
     },
   })
   autosaver.baseline(project.doc)
@@ -70,11 +73,25 @@ export async function saveNow(timeoutMs = 10_000): Promise<void> {
   while (autosaver.dirty) {
     await autosaver.flush()
     const { status } = useProject.getState()
-    if (status.state === 'conflict' || status.state === 'invalid' || status.state === 'offline') {
+    if (status.state === 'conflict' || status.state === 'invalid' || status.state === 'offline' || status.state === 'failed') {
       throw new Error(`the latest changes are not saved (${status.state}); fix that first`)
     }
     if (Date.now() > deadline) throw new Error('saving is taking too long; try again')
     // a save already in flight: give it a moment
     if (autosaver.dirty) await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+}
+
+/**
+ * Whether the editor may close: pending edits are saved first; if that fails, only when `confirm` agrees to drop
+ * them. If not, the project stays open and its saver keeps retrying.
+ */
+export async function canLeave(confirm: (message: string) => boolean): Promise<boolean> {
+  if (!hasUnsavedChanges()) return true
+  try {
+    await saveNow()
+    return true
+  } catch {
+    return confirm("Your latest changes aren't saved. Leave anyway?")
   }
 }

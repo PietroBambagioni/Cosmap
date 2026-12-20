@@ -45,7 +45,7 @@ def _sphere(light: str, dark: str) -> RadialGradient:
 
 
 def _world_look(light: str, dark: str, accent: str, glow: Glow | None = None) -> WorldLook:
-    return WorldLook(fill=_sphere(light, dark), border=None, glow=glow, accent=accent)
+    return WorldLook(fill=_sphere(light, dark), border=None, glow=glow, accent=accent, pulse=None)
 
 
 def _empty_link_look() -> dict[str, None]:
@@ -147,6 +147,7 @@ def new_project_doc(name: str) -> ProjectDoc:
             border=Stroke(paint=SolidFill(type="solid", color="#d6e2ea"), width=1.5, dash=None, opacity=0.8),
             glow=Glow(color="#9fc3e0", radius=0, opacity=0),
             accent="#e4eef6",
+            pulse=0,
         ),
         # pale sage dots ending in near-white stars, both edged in near-black so they read on any background
         link=LinkLook(
@@ -163,6 +164,7 @@ def new_project_doc(name: str) -> ProjectDoc:
             wobble=0,
             meander=0,
             opacity=1,
+            flow=0,
         ),
         text=TextLook(
             font_family="Cinzel",
@@ -184,4 +186,5 @@ def new_project_doc(name: str) -> ProjectDoc:
         defaults=defaults,
         metrics=[Metric(id="m-days", name="Travel time", unit="days", default=1)],
         requirements=[],
+        views=[],
     )

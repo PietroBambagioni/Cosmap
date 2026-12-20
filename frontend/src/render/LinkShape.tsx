@@ -1,11 +1,13 @@
-import { memo, useMemo } from 'react'
+import { memo, useContext, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { perpendicular, taperedOutline, unit, type Sampled } from '../model/bezier'
-import { add, scale, sub } from '../model/geometry'
+import { add, scale, sub, type Rect } from '../model/geometry'
 import { linkLine, linkNodes, type Circle } from '../model/linkPath'
 import { linkMarkers, resolveLinkLook, type ResolvedLinkLook, type StyleContext } from '../model/styles'
 import type { Link, Point } from '../model/types'
 import { Glow, StrokeGlow } from './Glow'
 import { useDefId } from './ids'
+import { flowDashes, flowInk, Motion, useMoving } from './motion'
 
 interface Props {
   link: Link
@@ -25,6 +27,10 @@ export const LinkShape = memo(function LinkShape({ link, source, target, ctx }: 
     [nodes, link.id, meander, wobble, width, endWidth],
   )
   const defId = useDefId()
+  const box = useMemo(() => (look.flow > 0 ? pointsBox(sampled.points) : null), [look.flow, sampled.points])
+  // a flow is seen once the line is 2 pixels wide on screen; thinner, its dashes are lost and only cost frames
+  const moving = useMoving(box, Math.max(look.width, look.endWidth), 2)
+  const flowLayer = useContext(Motion)?.layer
   const start = sampled.points[0]
   const end = sampled.points.at(-1)
   if (!start || !end) return null
@@ -89,11 +95,41 @@ export const LinkShape = memo(function LinkShape({ link, source, target, ctx }: 
       ) : (
         <path d={d} fill="none" stroke={paint} strokeWidth={look.width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} />
       )}
+      {moving && flowLayer && createPortal(<FlowLine d={d} look={look} />, flowLayer)}
       <Markers sampled={sampled} look={look} direction={link.direction} />
       <path d={d} className="hit" fill="none" stroke="transparent" strokeWidth={12} vectorEffect="non-scaling-stroke" />
     </g>
   )
 })
+
+function pointsBox(points: readonly Point[]): Rect {
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const x = Math.min(...xs)
+  const y = Math.min(...ys)
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+}
+
+/** Dashes running along the line from its source to its target, as fast as it flows, drawn in the layer over the map. */
+function FlowLine({ d, look }: { d: string; look: ResolvedLinkLook }) {
+  // as wide as the line's narrower end, so they never spill over a tapered line
+  const width = Math.min(look.width, look.endWidth)
+  const { dasharray, style } = flowDashes(width, look.flow)
+  const ink = flowInk(look.color)
+  return (
+    <path
+      d={d}
+      className="flow"
+      fill="none"
+      stroke={ink.color}
+      strokeOpacity={ink.opacity}
+      strokeWidth={width * 0.6}
+      strokeLinecap="round"
+      strokeDasharray={dasharray}
+      style={style}
+    />
+  )
+}
 
 function Markers({ sampled, look, direction }: { sampled: Sampled; look: ResolvedLinkLook; direction: Link['direction'] }) {
   const { points, tangents } = sampled

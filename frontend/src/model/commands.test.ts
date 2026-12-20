@@ -28,10 +28,13 @@ function cosmos(): ProjectDoc {
 const ids = (doc: ProjectDoc, mapId = 'root') => getMap(doc, mapId)?.elements.map((e) => e.id)
 
 describe('deleteElements', () => {
-  it('removes a world, its links, its submap tree and cross-map links into it', () => {
-    const next = produce(cosmos(), (d) => deleteElements(d, ['a']))
+  it('removes a world, its links, its submap tree and cross-map links into it, and the views of those maps', () => {
+    const view = (id: string, mapId: string) => ({ id, name: id, mapId, center: { x: 0, y: 0 }, span: 100, caption: '' })
+    const doc = { ...cosmos(), views: [view('v-root', 'root'), view('v-inner', 'inner')] }
+    const next = produce(doc, (d) => deleteElements(d, ['a']))
     expect(ids(next)).toEqual(['b', 'c', 'g', 'bc', 'river'])
     expect(next.maps.map((m) => m.id)).toEqual(['root'])
+    expect(next.views.map((v) => v.id)).toEqual(['v-root'])
   })
 
   it('removes a world and links pointing at it from a submap', () => {
@@ -91,6 +94,28 @@ describe('pasteElements', () => {
     expect(b2?.kind === 'world' && b2.groupId).toBe('g') // the original group lives in this map
     expect(bc2?.kind === 'link' && [bc2.source.worldId, bc2.target.worldId]).toEqual([b2!.id, c2!.id])
     expect(bc2?.kind === 'link' && bc2.via[0]).toMatchObject({ x: 70, y: 70 })
+  })
+
+  it('sets text pasted without its link down halfway along that link, shifted like the rest', () => {
+    const doc = cosmos()
+    const river = findElement(doc, 'river')!.element
+    let pasted: string[] = []
+    let next = produce(doc, (d) => {
+      pasted = pasteElements(d, 'root', [river], { x: 20, y: 20 })
+    })
+    // bc runs from b (100, 0) to c (0, 100)
+    expect(findElement(next, pasted[0]!)?.element).toMatchObject({ kind: 'text', placement: { type: 'point', x: 70, y: 70, rotation: 0 } })
+
+    // along a link to another map: halfway along the course its map draws, from a1 out to the door at the frame's bottom
+    const across = cosmos()
+    const sign = text('sign', { type: 'link', linkId: 'out', offset: 0.5, dy: 0 })
+    getMap(across, 'inner')!.elements.push(sign)
+    next = produce(across, (d) => {
+      pasted = pasteElements(d, 'inner', [sign], { x: 20, y: 20 })
+    })
+    const a1 = findElement(across, 'a1')!.element
+    const halfway = (400 + (a1.kind === 'world' ? a1.radius : 0)) / 2
+    expect(findElement(next, pasted[0]!)?.element).toMatchObject({ placement: { type: 'point', x: 20, y: halfway + 20, rotation: 0 } })
   })
 
   it('never copies a submap reference and falls back to an existing layer', () => {

@@ -1,26 +1,31 @@
+import type { SaveStatus } from '../store/autosave'
 import { useProject } from '../store/project'
 
-const LABELS = {
-  saved: 'Saved',
-  pending: 'Unsaved changes',
-  saving: 'Saving…',
-  conflict: 'Changed in another tab: reload to continue',
-  invalid: 'Not saved: the document is invalid',
-  offline: 'Not saved: server unreachable, retrying',
-} as const
+function label(status: SaveStatus): string {
+  switch (status.state) {
+    case 'saved':
+      return 'Saved'
+    case 'pending':
+      return 'Unsaved changes'
+    case 'saving':
+      return 'Saving…'
+    case 'conflict':
+      return 'Not saved: changed in another tab'
+    case 'invalid':
+      return 'Not saved: the document is invalid'
+    case 'offline':
+      return `Not saved: ${status.message}, retrying`
+    case 'failed':
+      return `Not saved: ${status.message}`
+  }
+}
 
+/** A live region, so the state is announced; what to do about a failure is in SaveNotices. */
 export function SaveIndicator() {
   const status = useProject((s) => s.status)
-  const title =
-    status.state === 'invalid' ? status.issues.join('\n') : status.state === 'offline' ? status.message : undefined
   return (
-    <span className={`save save-${status.state}`} title={title} data-testid="save-status">
-      {LABELS[status.state]}
-      {status.state === 'conflict' && (
-        <button onClick={() => window.location.reload()} className="link">
-          Reload
-        </button>
-      )}
+    <span role="status" className={`save save-${status.state}`} data-testid="save-status">
+      {label(status)}
     </span>
   )
 }

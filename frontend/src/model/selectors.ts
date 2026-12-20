@@ -56,3 +56,6 @@ export function mapTrail(doc: ProjectDoc, mapId: string): MapDoc[] {
   }
   return trail
 }
+
+/** What a view of the tour is called: its name, or its place in the tour if it has none. */
+export const viewName = (name: string, at: number) => name || `View ${at + 1}`

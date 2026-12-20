@@ -1,7 +1,18 @@
+import { produce } from 'immer'
 import { describe, expect, it } from 'vitest'
-import { findReach, findRoute, formatAmount, normalizeWeights, type ReachQuery, type RouteQuery } from './routes'
+import {
+  explainNoRoute,
+  findReach,
+  findRoute,
+  formatAmount,
+  formatQuantity,
+  normalizeWeights,
+  sameRouteGraph,
+  type ReachQuery,
+  type RouteQuery,
+} from './routes'
 import { link, submap, testDoc, world } from './testDoc'
-import type { Link, ProjectDoc } from './types'
+import type { Link, ProjectDoc, World } from './types'
 
 const R = 'root'
 const days = { id: 'days', name: 'Days', unit: 'd', default: 1 }
@@ -178,5 +189,117 @@ describe('findReach', () => {
 describe('formatAmount', () => {
   it('writes whole numbers as they are and the rest with at most two decimals', () => {
     expect([3, 2.5, 0.1 + 0.2, 1 / 3].map(formatAmount)).toEqual(['3', '2.5', '0.3', '0.33'])
+  })
+})
+
+describe('formatQuantity', () => {
+  it('makes the plural unit singular for exactly one, as written', () => {
+    expect([0, 1, 2, 1.5, 1.001].map((n) => formatQuantity(n, 'days'))).toEqual(['0 days', '1 day', '2 days', '1.5 days', '1 day'])
+    expect(formatQuantity(1, 'pts')).toBe('1 pt')
+    expect(formatQuantity(1, 'ms')).toBe('1 ms')
+    expect(formatQuantity(1, 'gold')).toBe('1 gold')
+    expect(formatQuantity(1, 'mass')).toBe('1 mass')
+    expect(formatQuantity(3, '')).toBe('3')
+  })
+})
+
+describe('explainNoRoute', () => {
+  const requirements = [
+    { id: 'key', name: 'Key' },
+    { id: 'rite', name: 'Rite' },
+    { id: 'seal', name: 'Seal' },
+  ]
+  const doc = (links: Link[]) => graph(links, { requirements })
+  const why = (d: ProjectDoc, query: RouteQuery) => explainNoRoute(d, query)
+
+  it('is null when there is a route, or a world of the query is unknown', () => {
+    const d = doc([edge('ab', 'a', 'b')])
+    expect(why(d, q('a', 'b'))).toBeNull()
+    expect(why(d, q('a', 'nope'))).toBeNull()
+    expect(why(d, q('a', 'b', { via: ['nope'] }))).toBeNull()
+  })
+
+  it('names every requirement that alone would open a way', () => {
+    expect(why(doc([edge('ab', 'a', 'b', { requires: ['key'] }), edge('bc', 'b', 'c')]), q('a', 'c'))).toEqual({
+      from: 'a',
+      to: 'c',
+      needs: { ids: ['key'], all: false },
+      avoided: null,
+    })
+    // two ways, each closed by its own requirement; holding the seal opens neither
+    const two = doc([
+      edge('ab', 'a', 'b', { requires: ['rite'] }),
+      edge('bc', 'b', 'c'),
+      edge('ad', 'a', 'd', { requires: ['key'] }),
+      edge('dc', 'd', 'c', { requires: ['key'] }),
+    ])
+    expect(why(two, q('a', 'c'))?.needs).toEqual({ ids: ['key', 'rite'], all: false })
+  })
+
+  it('names the requirements a way needs together when no one alone opens it, leaving out those held', () => {
+    const d = doc([edge('ab', 'a', 'b', { requires: ['key'] }), edge('bc', 'b', 'c', { requires: ['rite', 'key'] })])
+    expect(why(d, q('a', 'c'))?.needs).toEqual({ ids: ['key', 'rite'], all: true })
+    expect(why(d, q('a', 'c', { held: ['key'] }))?.needs).toEqual({ ids: ['rite'], all: false })
+  })
+
+  it('names the avoided worlds that close every way, but never a stop', () => {
+    const square = () =>
+      doc([edge('ab', 'a', 'b'), edge('bc', 'b', 'c'), edge('ad', 'a', 'd'), edge('dc', 'd', 'c'), edge('ce', 'c', 'e')])
+    expect(why(square(), q('a', 'c', { avoid: ['b', 'd'] }))).toEqual({ from: 'a', to: 'c', needs: null, avoided: { ids: ['b', 'd'], all: false } })
+    expect(why(square(), q('a', 'e', { avoid: ['c'] }))?.avoided).toEqual({ ids: ['c'], all: false })
+    // in a line, each avoided world closes the way on its own
+    const line = doc([edge('ab', 'a', 'b'), edge('bc', 'b', 'c'), edge('cd', 'c', 'd')])
+    expect(why(line, q('a', 'd', { avoid: ['b', 'c'] }))?.avoided).toEqual({ ids: ['b', 'c'], all: true })
+    // c is a stop: the requirement closes the way, not avoiding c
+    const locked = doc([edge('ab', 'a', 'b', { requires: ['key'] }), edge('bc', 'b', 'c'), edge('cd', 'c', 'd')])
+    expect(why(locked, q('a', 'd', { via: ['c'], avoid: ['c'] }))).toEqual({ from: 'a', to: 'c', needs: { ids: ['key'], all: false }, avoided: null })
+  })
+
+  it('names both when only lifting both opens a way', () => {
+    const d = doc([edge('ab', 'a', 'b', { requires: ['key'] }), edge('bc', 'b', 'c')])
+    expect(why(d, q('a', 'c', { avoid: ['b'] }))).toEqual({
+      from: 'a',
+      to: 'c',
+      needs: { ids: ['key'], all: false },
+      avoided: { ids: ['b'], all: false },
+    })
+  })
+
+  it('names nothing when no links lead along the first leg without a way', () => {
+    const d = doc([edge('ab', 'a', 'b', { requires: ['key'] }), edge('bc', 'b', 'c')])
+    d.maps[0]!.elements.push(world('lonely', 0, 500))
+    expect(why(d, q('c', 'a', { avoid: ['b'] }))).toEqual({ from: 'c', to: 'a', needs: null, avoided: null }) // the links go the other way
+    expect(why(d, q('a', 'c', { via: ['lonely'], held: ['key'] }))).toEqual({ from: 'a', to: 'lonely', needs: null, avoided: null })
+    expect(why(d, q('a', 'c', { via: ['b', 'lonely'] }))?.from).toBe('a') // the first leg is closed by the key
+  })
+})
+
+describe('sameRouteGraph', () => {
+  const doc = graph([edge('ab', 'a', 'b', { costs: { days: 2 } }), edge('bc', 'b', 'c')])
+  const edit = (recipe: (d: ProjectDoc) => void) => produce(doc, recipe)
+  const element = <T,>(d: ProjectDoc, id: string) => d.maps[0]!.elements.find((e) => e.id === id) as T
+
+  it('holds across edits that only move, bend, rename or restyle', () => {
+    expect(sameRouteGraph(doc, doc)).toBe(true)
+    expect(sameRouteGraph(doc, edit((d) => void (element<World>(d, 'a').center.x += 10)))).toBe(true)
+    expect(sameRouteGraph(doc, edit((d) => void element<Link>(d, 'ab').via.push({ x: 50, y: 20, handleIn: null, handleOut: null })))).toBe(true)
+    expect(sameRouteGraph(doc, edit((d) => void (element<Link>(d, 'ab').name = 'Road')))).toBe(true)
+    expect(sameRouteGraph(doc, edit((d) => void (element<World>(d, 'b').name = 'Bee')))).toBe(true)
+  })
+
+  it('fails across edits that change a way, a world, a metric or a requirement', () => {
+    const changes: ((d: ProjectDoc) => void)[] = [
+      (d) => void (element<Link>(d, 'ab').costs.days = 3),
+      (d) => void element<Link>(d, 'ab').requires.push('key'),
+      (d) => void (element<Link>(d, 'ab').direction = 'both'),
+      (d) => void (element<Link>(d, 'ab').target.worldId = 'c'),
+      (d) => void (d.maps[0]!.elements = d.maps[0]!.elements.filter((e) => e.id !== 'bc')),
+      (d) => void (d.maps[0]!.elements = d.maps[0]!.elements.filter((e) => e.id !== 'c')),
+      (d) => void d.maps[0]!.elements.push(world('d', 0, 300)),
+      (d) => void (d.maps[0]!.id = 'elsewhere'),
+      (d) => void (d.metrics[0]!.default = 2),
+      (d) => void d.requirements.push({ id: 'rite', name: 'Rite' }),
+    ]
+    for (const change of changes) expect(sameRouteGraph(doc, edit(change))).toBe(false)
   })
 })

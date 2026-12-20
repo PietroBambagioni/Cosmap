@@ -1,13 +1,17 @@
 /** Editor actions shared by shortcuts, toolbar and panels. */
-import { addElement, deleteElements, groupWorlds, pasteElements } from '../model/commands'
+import { crossByZoom } from '../explore/navigation'
+import { align, distribute, fitCircle, onCircle, type Alignment, type Move } from '../model/arrange'
+import { elementBounds } from '../model/bounds'
+import { addElement, deleteElements, groupWorlds, pasteElements, translateElements } from '../model/commands'
 import { newGroup, newImage, newRegion } from '../model/factory'
 import { circleRect, unionRects } from '../model/geometry'
 import { getMap } from '../model/selectors'
 import { readSvgFile } from '../model/svgFile'
-import type { Point } from '../model/types'
+import type { MapDoc, MapElement, Ornament, Point } from '../model/types'
 import { currentDoc, useDocument } from '../store/document'
 import { useEditor, zoomAt } from '../store/editor'
 import { clipboardElements, copyElements } from './clipboard'
+import { domBounds } from './domBounds'
 import { isEditable, targetLayerId } from './tools'
 
 function selectedElements() {
@@ -56,12 +60,16 @@ export function selectAll(): void {
   if (map) useEditor.getState().select(map.elements.filter((e) => isEditable(map, e.layerId)).map((e) => e.id))
 }
 
+/** Zoom about the middle of the view: far enough in or out, it goes on in a submap or the parent map, as the wheel does. */
 export function zoomBy(factor: number): void {
   const { mapId, cameras, viewport } = useEditor.getState()
   const camera = cameras[mapId]
-  if (camera) {
-    useEditor.getState().setCamera(mapId, zoomAt(camera, { x: viewport.width / 2, y: viewport.height / 2 }, factor))
-  }
+  if (!camera) return
+  const at = { x: viewport.width / 2, y: viewport.height / 2 }
+  const next = zoomAt(camera, at, factor)
+  const focus = { x: next.x + at.x / next.zoom, y: next.y + at.y / next.zoom }
+  if (factor !== 1 && crossByZoom(mapId, next, factor > 1, focus)) return
+  useEditor.getState().setCamera(mapId, next)
 }
 
 export function fitView(): void {
@@ -129,4 +137,45 @@ export async function placeImage(mapId: string, layerId: string, center: Point, 
   const image = newImage(layerId, center, svg.href, width, height)
   useDocument.getState().apply((d) => addElement(d, mapId, image))
   useEditor.getState().select([image.id])
+}
+
+export type Arrangement = Alignment | 'space-x' | 'space-y' | 'circle'
+
+/**
+ * What of these elements an arrangement moves. Links follow their worlds and are left out, and so does text placed on
+ * a link; so are the worlds of a group that is moved, which go with it. With one ornament among at least three, that
+ * ornament is the orbit: put on a circle, the others go round its ring and it stays.
+ */
+export function arrangeTargets(map: MapDoc, elements: readonly MapElement[]): { movers: MapElement[]; orbit: Ornament | null } {
+  const editable = elements.filter((e) => isEditable(map, e.layerId))
+  const groups = new Set(editable.filter((e) => e.kind === 'group').map((e) => e.id))
+  const follows = (e: MapElement) =>
+    e.kind === 'link' || (e.kind === 'text' && e.placement.type === 'link') || (e.kind === 'world' && e.groupId !== null && groups.has(e.groupId))
+  const movers = editable.filter((e) => !follows(e))
+  const ornaments = movers.filter((e): e is Ornament => e.kind === 'ornament')
+  return { movers, orbit: ornaments.length === 1 && movers.length >= 3 ? ornaments[0]! : null }
+}
+
+/** Align, space or ring the selection, as one step to undo. */
+export function arrangeSelection(how: Arrangement): void {
+  const map = getMap(currentDoc(), useEditor.getState().mapId)
+  if (!map) return
+  const targets = arrangeTargets(map, selectedElements())
+  const orbit = how === 'circle' ? targets.orbit : null
+  const svg = document.querySelector<SVGSVGElement>('svg.canvas')
+  const items = targets.movers.flatMap((e) => {
+    const bounds = e === orbit ? null : (elementBounds(map, e) ?? domBounds(svg, e.id))
+    return bounds ? [{ id: e.id, bounds }] : []
+  })
+  if (items.length < 2) return
+  let moves: Move[]
+  if (how === 'space-x' || how === 'space-y') moves = distribute(items, how === 'space-x' ? 'x' : 'y')
+  else if (how === 'circle') {
+    moves = onCircle(items, orbit ? { center: orbit.center, radius: orbit.radius, startAngle: orbit.startAngle, endAngle: orbit.endAngle } : fitCircle(items))
+  } else moves = align(items, how)
+  const moved = moves.filter((m) => Math.abs(m.dx) > 1e-9 || Math.abs(m.dy) > 1e-9)
+  if (moved.length === 0) return
+  useDocument.getState().apply((d) => {
+    for (const m of moved) translateElements(d, [m.id], m.dx, m.dy)
+  })
 }

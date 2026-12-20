@@ -21,13 +21,14 @@ function isProjectDoc(data: unknown): data is ProjectDoc {
   if (typeof data !== 'object' || data === null) return false
   const doc = data as Partial<ProjectDoc>
   return (
-    doc.schemaVersion === 6 &&
+    doc.schemaVersion === 8 &&
     typeof doc.rootMapId === 'string' &&
     Array.isArray(doc.maps) &&
     doc.maps.some((m) => m?.id === doc.rootMapId && Array.isArray(m.elements) && Array.isArray(m.layers)) &&
     typeof doc.styles === 'object' &&
     typeof doc.defaults === 'object' &&
     Array.isArray(doc.metrics) &&
-    Array.isArray(doc.requirements)
+    Array.isArray(doc.requirements) &&
+    Array.isArray(doc.views)
   )
 }

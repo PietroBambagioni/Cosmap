@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { addElement, translateElements } from '../model/commands'
-import { newLink, newOrnament, newText, newWorld } from '../model/factory'
+import { newOrnament, newText, newWorld } from '../model/factory'
 import { unit } from '../model/bezier'
 import { add, distance, rectFromPoints, scale, sub, type Rect } from '../model/geometry'
 import { newId } from '../model/ids'
@@ -9,17 +9,17 @@ import { linkNodes, type Circle } from '../model/linkPath'
 import { insertNode, removeNode, toggleSmoothNode } from '../model/pathEdits'
 import type { MapDoc, PathNode, Point } from '../model/types'
 import { useDocument, type DocDraft } from '../store/document'
-import { useEditor, type Camera } from '../store/editor'
-import { goToMap } from '../explore/navigation'
+import { pinchCamera, useEditor, type Camera, type Tool } from '../store/editor'
+import { crossByZoom, goToMap } from '../explore/navigation'
 import { findElement } from '../model/selectors'
 import { currentDoc } from '../store/document'
 import { useExplore } from '../store/explore'
 import { finishPen, placeImage } from './actions'
-import { isEditable, targetLayerId } from './tools'
+import { editableIds, isEditable, linkWorlds, targetLayerId } from './tools'
 
 type Drag =
   | { type: 'pan'; start: Point; camera: Camera }
-  | { type: 'explore'; start: Point; camera: Camera; hit: string | null; moved: boolean }
+  | { type: 'explore'; start: Point; camera: Camera; hit: string | null; moved: boolean; slop: number }
   | { type: 'move'; gesture: string; last: Point; ids: string[]; hit: string; moved: boolean; additive: boolean }
   | { type: 'marquee'; start: Point; current: Point; base: string[] }
   | { type: 'radius'; gesture: string; worldId: string }
@@ -34,6 +34,7 @@ type Drag =
   | { type: 'ornament-angle'; gesture: string; id: string; end: 'start' | 'end' }
   | { type: 'frame-radius'; gesture: string; mapId: string }
   | { type: 'door'; gesture: string; linkId: string; end: 'source' | 'target'; start: Point; moved: boolean; mapId: string; worldId: string }
+  | { type: 'pinch'; pointers: [number, number]; start: [Point, Point]; camera: Camera }
 
 type DraftElement = DocDraft['maps'][number]['elements'][number]
 type DraftLink = Extract<DraftElement, { kind: 'link' }>
@@ -88,6 +89,31 @@ function angleOf(center: Point, p: Point): number {
 /** Snap to 15° steps unless `free`. */
 const snapAngle = (a: number, free: boolean) => (free ? Math.round(a * 10) / 10 : Math.round(a / 15) * 15)
 
+/** How far a press may wander, in screen pixels, and still be a click: a finger wanders more than a mouse. */
+const CLICK_SLOP = { mouse: 4, touch: 10 }
+
+/** The tools that put an element down where the map is clicked (or, with Enter, at the view's centre). */
+export const PLACING_TOOLS: ReadonlySet<Tool> = new Set(['world', 'ornament', 'text', 'image'])
+
+/**
+ * Put down what a placing tool makes, centred on `p`, as a click there does. The new element is selected, and its id
+ * returned; null when nothing was put down yet (an image waits for its file to be chosen).
+ */
+export function placeWithTool(map: MapDoc, tool: Tool, p: Point, zoom: number, gesture?: string): string | null {
+  const editor = useEditor.getState()
+  const layerId = targetLayerId(map, editor.activeLayerId)
+  if (!layerId || !PLACING_TOOLS.has(tool)) return null
+  if (tool === 'image') {
+    void placeImage(map.id, layerId, p, zoom)
+    return null
+  }
+  const element = tool === 'world' ? newWorld(layerId, p) : tool === 'ornament' ? newOrnament(layerId, p, 150) : newText(layerId, p)
+  useDocument.getState().apply((d) => addElement(d, map.id, element), gesture)
+  editor.select([element.id])
+  if (element.kind === 'text') editor.requestFocus(element.id)
+  return element.id
+}
+
 export interface PointerUi {
   marquee: Rect | null
   linkPreview: { from: Point; to: Point } | null
@@ -106,6 +132,8 @@ interface Options {
 /** Pointer handling for the canvas: tools, selection, dragging and handles. */
 export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDown, selectableIn }: Options) {
   const drag = useRef<Drag | null>(null)
+  /** Where each pointer down on the map is, in screen pixels: two of them make a pinch. */
+  const down = useRef(new Map<number, Point>())
   const [ui, setUi] = useState<PointerUi>({ marquee: null, linkPreview: null })
 
   const hitAt = (e: { clientX: number; clientY: number }) =>
@@ -169,8 +197,20 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
 
   const onPointerDown = (e: ReactPointerEvent<SVGGElement>) => {
     const editor = useEditor.getState()
-    const { apply } = useDocument.getState()
     const tool = editor.tool
+    // the first pointer of a gesture: any left from an earlier one lost its way up
+    if (e.isPrimary) down.current.clear()
+    down.current.set(e.pointerId, toScreen(e))
+    if (down.current.size >= 2) {
+      // a second finger: what the first began gives way to a pinch, which zooms and pans; a third is ignored
+      if (down.current.size === 2) {
+        const [[idA, a], [idB, b]] = [...down.current] as [[number, Point], [number, Point]]
+        drag.current = { type: 'pinch', pointers: [idA, idB], start: [a, b], camera: camera() }
+        setUi({ marquee: null, linkPreview: null })
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      return
+    }
     if (e.button === 2) {
       // right click puts the tool down: a path in progress is finished (undoable, like Enter), then back to the arrow
       if (editor.mode === 'edit' && !drag.current) {
@@ -213,7 +253,8 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
       }
       if (editor.mode === 'explore') {
         const hit = target.closest('[data-id]')?.getAttribute('data-id') ?? null
-        drag.current = { type: 'explore', start: toScreen(e), camera: camera(), hit, moved: false }
+        const slop = e.pointerType === 'touch' ? CLICK_SLOP.touch : CLICK_SLOP.mouse
+        drag.current = { type: 'explore', start: toScreen(e), camera: camera(), hit, moved: false, slop }
         e.currentTarget.setPointerCapture(e.pointerId)
         return
       }
@@ -221,12 +262,11 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
       const hit = elementIn(target.closest('[data-id]')?.getAttribute('data-id') ?? null)
       if (handle) {
         drag.current = startHandleDrag(handle, e.altKey)
-      } else if (tool === 'world') {
-        const layerId = targetLayerId(map, editor.activeLayerId)
-        if (!layerId) return
-        const world = newWorld(layerId, p)
-        apply((d) => addElement(d, map.id, world))
-        editor.select([world.id])
+      } else if (PLACING_TOOLS.has(tool)) {
+        const gesture = newId('g')
+        const id = placeWithTool(map, tool, p, camera().zoom, gesture)
+        // a new ornament's radius is dragged out from its center
+        if (id && tool === 'ornament') drag.current = { type: 'ornament-radius', gesture, id }
       } else if (tool === 'region') {
         const pen = editor.pen ?? []
         const first = pen[0]
@@ -236,20 +276,6 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
         }
         editor.setPen([...pen, { x: p.x, y: p.y, handleIn: null, handleOut: null }])
         drag.current = { type: 'pen', index: pen.length }
-      } else if (tool === 'ornament' || tool === 'text') {
-        const layerId = targetLayerId(map, editor.activeLayerId)
-        if (!layerId) return
-        const gesture = newId('g')
-        const element = tool === 'ornament' ? newOrnament(layerId, p, 150) : newText(layerId, p)
-        apply((d) => addElement(d, map.id, element), gesture)
-        editor.select([element.id])
-        if (element.kind === 'ornament') drag.current = { type: 'ornament-radius', gesture, id: element.id }
-        else editor.requestFocus(element.id)
-      } else if (tool === 'image') {
-        const layerId = targetLayerId(map, editor.activeLayerId)
-        if (!layerId) return
-        void placeImage(map.id, layerId, p, camera().zoom)
-        return
       } else if (tool === 'link') {
         if (hit?.kind !== 'world') return
         drag.current = { type: 'link', sourceId: hit.id, from: hit.center }
@@ -265,7 +291,8 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
           editor.select([hit.id])
           ids = [hit.id]
         }
-        drag.current = { type: 'move', gesture: newId('g'), last: p, ids, hit: hit.id, moved: false, additive }
+        // what lies on a layer locked or hidden since it was selected stays put
+        drag.current = { type: 'move', gesture: newId('g'), last: p, ids: editableIds(map, ids), hit: hit.id, moved: false, additive }
       } else {
         const additive = e.shiftKey || e.metaKey || e.ctrlKey
         const base = additive ? editor.selection : []
@@ -279,15 +306,32 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
   }
 
   const onPointerMove = (e: ReactPointerEvent<SVGGElement>) => {
+    if (down.current.has(e.pointerId)) down.current.set(e.pointerId, toScreen(e))
     const current = drag.current
     if (!current) return
     const { apply } = useDocument.getState()
     const p = toWorld(e)
     switch (current.type) {
+      case 'pinch': {
+        const a = down.current.get(current.pointers[0])
+        const b = down.current.get(current.pointers[1])
+        if (!a || !b) return
+        const before = camera()
+        const next = pinchCamera(current.camera, current.start, [a, b])
+        // spread far enough, the fingers carry the view into a submap, or out to the parent map, as the wheel does
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+        const focus = { x: next.x + mid.x / next.zoom, y: next.y + mid.y / next.zoom }
+        if (next.zoom !== before.zoom && crossByZoom(map.id, next, next.zoom > before.zoom, focus)) {
+          drag.current = null
+          return
+        }
+        setCamera(next)
+        return
+      }
       case 'pan':
       case 'explore': {
         const s = toScreen(e)
-        if (current.type === 'explore' && !current.moved && distance(s, current.start) < 4) return
+        if (current.type === 'explore' && !current.moved && distance(s, current.start) < current.slop) return
         if (current.type === 'explore') current.moved = true
         const c = current.camera
         setCamera({ ...c, x: c.x - (s.x - current.start.x) / c.zoom, y: c.y - (s.y - current.start.y) / c.zoom })
@@ -435,9 +479,15 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
   }
 
   const onPointerUp = (e: ReactPointerEvent<SVGGElement>) => {
-    const current = drag.current
-    drag.current = null
+    down.current.delete(e.pointerId)
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    const current = drag.current
+    // a pinch ends when one of its fingers lifts; the finger left on the map does nothing until it lifts too
+    if (current?.type === 'pinch') {
+      if (current.pointers.includes(e.pointerId)) drag.current = null
+      return
+    }
+    drag.current = null
     if (!current) return
     const editor = useEditor.getState()
     if (current.type === 'explore' && !current.moved) {
@@ -469,9 +519,7 @@ export function usePointer({ map, toWorld, toScreen, camera, setCamera, spaceDow
       const target = elementIn(hitAt(e))
       const layerId = targetLayerId(map, editor.activeLayerId)
       if (target?.kind === 'world' && target.id !== current.sourceId && layerId) {
-        const link = newLink(layerId, map.id, current.sourceId, target.id)
-        useDocument.getState().apply((d) => addElement(d, map.id, link))
-        editor.select([link.id])
+        linkWorlds(map, layerId, current.sourceId, { mapId: map.id, worldId: target.id })
       }
     }
   }

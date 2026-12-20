@@ -1,15 +1,10 @@
 import { memo, useMemo } from 'react'
 import { unit } from '../model/bezier'
 import { doorBadge, type Exit } from '../model/exits'
-import type { Crossing } from '../model/frame'
-import { distance, scale } from '../model/geometry'
-import type { Circle } from '../model/linkPath'
+import { crossCourse, type Crossing } from '../model/frame'
 import { resolveLinkLook, type StyleContext } from '../model/styles'
 import type { Point } from '../model/types'
 import { LinkShape } from './LinkShape'
-
-/** How far into the frame a line arriving at a door bends, at most. */
-const DOOR_PULL = 160
 
 /**
  * A link to a world of another map, as this map shows it: from the local world into the element that opens the way
@@ -19,17 +14,7 @@ const DOOR_PULL = 160
 export const CrossLink = memo(function CrossLink({ exit, crossing, ctx }: { exit: Exit; crossing: Crossing; ctx: StyleContext }) {
   const { link, local } = exit
   const localIsSource = link.source.worldId === local.id
-  const drawn = useMemo(() => {
-    const far: Circle = crossing.kind === 'inward' ? crossing.circle : { center: crossing.at, radius: 0 }
-    // a line reaches a door square to the frame, from inside
-    const farHandle = crossing.kind === 'door' ? scale(crossing.normal, -Math.min(DOOR_PULL, 0.35 * distance(crossing.at, local.center))) : null
-    const handle = localIsSource ? link.sourceHandle : link.targetHandle
-    return {
-      link: { ...link, via: [], sourceHandle: localIsSource ? handle : farHandle, targetHandle: localIsSource ? farHandle : handle },
-      source: localIsSource ? local : far,
-      target: localIsSource ? far : local,
-    }
-  }, [link, local, crossing, localIsSource])
+  const drawn = useMemo(() => crossCourse(exit, crossing), [exit, crossing])
   const color = useMemo(() => resolveLinkLook(ctx, link.styleId, link.overrides).color, [ctx, link.styleId, link.overrides])
   return (
     <g className="el-exit">

@@ -33,6 +33,18 @@ export function WorldLookEditor({ look, inherited, nullable, onChange }: Props<W
       <Inheritable label="Accent" value={look.accent} inherited={inherited.accent} nullable={nullable} onCommit={(accent, g) => onChange({ accent }, g)}>
         {(accent) => <ColorField label="Accent (emblem tint)" value={accent} onCommit={(v, g) => onChange({ accent: v }, g)} />}
       </Inheritable>
+      <Inheritable label="Pulse" value={look.pulse} inherited={inherited.pulse} nullable={nullable} onCommit={(pulse, g) => onChange({ pulse }, g)}>
+        {(pulse) => (
+          <NumberField
+            label="Pulse (s a breath of the glow, 0 = still)"
+            value={pulse}
+            min={0}
+            max={60}
+            step={0.5}
+            onCommit={(n, g) => n !== null && onChange({ pulse: n }, g)}
+          />
+        )}
+      </Inheritable>
     </div>
   )
 }
@@ -77,7 +89,7 @@ export function LinkLookEditor({ look, inherited, nullable, onChange }: Props<Li
       {render}
     </Inheritable>
   )
-  const num = (key: 'width' | 'endWidth' | 'wobble' | 'meander' | 'opacity', label: string, opts: { min: number; max?: number; exclusiveMin?: boolean; step: number }) =>
+  const num = (key: 'width' | 'endWidth' | 'wobble' | 'meander' | 'opacity' | 'flow', label: string, opts: { min: number; max?: number; exclusiveMin?: boolean; step: number }) =>
     field(key, label, (v) => (
       <NumberField label={label} value={v} {...opts} onCommit={(n, g) => n !== null && onChange({ [key]: n }, g)} />
     ))
@@ -100,6 +112,7 @@ export function LinkLookEditor({ look, inherited, nullable, onChange }: Props<Li
       {num('wobble', 'Wobble', { min: 0, max: 1, step: 0.05 })}
       {num('meander', 'Meander', { min: 0, max: 1, step: 0.05 })}
       {num('opacity', 'Opacity', { min: 0, max: 1, step: 0.05 })}
+      {num('flow', 'Flow (units/s, 0 = still)', { min: 0, max: 1000, step: 5 })}
     </div>
   )
 }

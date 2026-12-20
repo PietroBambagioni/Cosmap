@@ -18,12 +18,41 @@ RING: dict[str, Any] = {
     "kind": "ornament", "id": "o1", "layerId": "root-worlds", "minZoom": None, "maxZoom": None,
     "center": {"x": 0, "y": 0}, "radius": 100, "startAngle": 0, "endAngle": 360,
     "stroke": {"paint": {"type": "solid", "color": "#f2c45a"}, "width": 2, "dash": None, "opacity": 1},
-    "doubleGap": 0, "glow": None, "ticks": None, "motif": {"type": "ring"},
+    "doubleGap": 0, "glow": None, "ticks": None, "motif": {"type": "ring"}, "spin": 0,
 }
+
+
+def as_v7(doc: dict[str, Any]) -> dict[str, Any]:
+    """The same document in schema version 7, where nothing moved."""
+    del doc["defaults"]["link"]["flow"], doc["defaults"]["world"]["pulse"]
+    for style in doc["styles"]["link"]:
+        del style["look"]["flow"]
+    for style in doc["styles"]["world"]:
+        del style["look"]["pulse"]
+    for map_doc in doc["maps"]:
+        for element in map_doc["elements"]:
+            # some tests copy an element shallowly, sharing its overrides
+            if element["kind"] == "link":
+                element["overrides"].pop("flow", None)
+            elif element["kind"] == "world":
+                element["overrides"].pop("pulse", None)
+            elif element["kind"] == "ornament":
+                del element["spin"]
+    doc["schemaVersion"] = 7
+    return doc
+
+
+def as_v6(doc: dict[str, Any]) -> dict[str, Any]:
+    """The same document in schema version 6, which had no views."""
+    doc = as_v7(doc)
+    del doc["views"]
+    doc["schemaVersion"] = 6
+    return doc
 
 
 def as_v5(doc: dict[str, Any]) -> dict[str, Any]:
     """The same document in schema version 5, where an element with no style used the defaults: Name was not needed."""
+    doc = as_v6(doc)
     doc["styles"]["text"] = [s for s in doc["styles"]["text"] if s["id"] != "ts-name"]
     doc["schemaVersion"] = 5
     return doc
@@ -140,6 +169,20 @@ def test_v5_kind_with_no_style_gets_one(doc: dict[str, Any]) -> None:
         element["styleId"] = None
     upgraded = migrate(old)
     assert [(s["id"], s["name"]) for s in upgraded["styles"]["link"]] == [("ls-plain", "Plain")]
+    assert ProjectDoc.model_validate(upgraded).schema_version == SCHEMA_VERSION
+
+
+def test_v6_gains_an_empty_tour(doc: dict[str, Any]) -> None:
+    upgraded = migrate(as_v6(copy.deepcopy(doc)))
+    assert upgraded == doc
+    assert upgraded["views"] == []
+
+
+def test_v7_keeps_everything_still(doc: dict[str, Any]) -> None:
+    doc["maps"][0]["elements"].append(copy.deepcopy(RING))
+    upgraded = migrate(as_v7(copy.deepcopy(doc)))
+    assert upgraded == doc
+    assert (upgraded["defaults"]["link"]["flow"], upgraded["defaults"]["world"]["pulse"]) == (0, 0)
     assert ProjectDoc.model_validate(upgraded).schema_version == SCHEMA_VERSION
 
 

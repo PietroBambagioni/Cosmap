@@ -5,6 +5,7 @@ import type { Ornament } from '../model/types'
 import { FilledShape } from './FilledShape'
 import { Glow } from './Glow'
 import { useDefId } from './ids'
+import { inPhase, useMoving } from './motion'
 import { PaintDef, paintRef } from './paint'
 
 /** The figure each motif fills: as a path, and its edge as a polygon for textures. */
@@ -41,6 +42,9 @@ function useRocks({ center, radius, startAngle, endAngle, motif }: Ornament): st
 export const OrnamentShape = memo(function OrnamentShape({ ornament }: { ornament: Ornament }) {
   const defId = useDefId()
   const { center, radius, startAngle, endAngle, stroke, doubleGap, glow, ticks, motif } = ornament
+  // it turns once it is 20 pixels across on screen
+  const box = useMemo(() => (ornament.spin !== 0 ? circleRect(center, radius) : null), [ornament.spin, center, radius])
+  const spin = useMoving(box, radius, 10) ? ornament.spin : 0
   const paintId = defId(`ornament-paint-${ornament.id}`)
   const fillId = defId(`ornament-fill-${ornament.id}`)
   const figure = useFigure(ornament)
@@ -144,11 +148,8 @@ export const OrnamentShape = memo(function OrnamentShape({ ornament }: { ornamen
     )
   }
 
-  return (
-    <g data-id={ornament.id} className="el el-ornament">
-      <defs>
-        <PaintDef id={paintId} fill={stroke.paint} />
-      </defs>
+  const drawn = (
+    <>
       {hasGlow && (
         <Glow
           sigma={glow.radius / 2}
@@ -168,6 +169,30 @@ export const OrnamentShape = memo(function OrnamentShape({ ornament }: { ornamen
         />
       )}
       {body}
+    </>
+  )
+
+  return (
+    <g data-id={ornament.id} className="el el-ornament">
+      <defs>
+        <PaintDef id={paintId} fill={stroke.paint} />
+      </defs>
+      {spin ? (
+        // turns about its center, a whole turn in 360 / |spin| seconds
+        <g
+          className="spin"
+          style={{
+            transformOrigin: `${center.x}px ${center.y}px`,
+            animationDuration: `${360 / Math.abs(spin)}s`,
+            animationDelay: inPhase(360 / Math.abs(spin)),
+            animationDirection: spin < 0 ? 'reverse' : 'normal',
+          }}
+        >
+          {drawn}
+        </g>
+      ) : (
+        drawn
+      )}
       {arc && <path d={arcPath(center, radius, startAngle, endAngle)} className="hit" fill="none" stroke="transparent" strokeWidth={14} vectorEffect="non-scaling-stroke" />}
     </g>
   )

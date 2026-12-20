@@ -91,6 +91,15 @@ def test_unknown_metric_and_requirement(doc: dict[str, Any]) -> None:
     ]
 
 
+def test_views_name_maps_that_exist(doc: dict[str, Any]) -> None:
+    view = {"id": "v1", "name": "Inside", "mapId": "sub", "center": {"x": 0, "y": 0}, "span": 200, "caption": ""}
+    doc["views"] = [view, view | {"mapId": "gone"}]
+    assert issues(doc) == [
+        (("views", 1, "id"), "duplicate id 'v1'"),
+        (("views", 1, "mapId"), "unknown map 'gone'"),
+    ]
+
+
 def test_duplicate_element_ids_across_maps(doc: dict[str, Any]) -> None:
     doc["maps"][1]["elements"][0]["id"] = "w2"
     doc["maps"][1]["elements"][1]["source"]["worldId"] = "w2"

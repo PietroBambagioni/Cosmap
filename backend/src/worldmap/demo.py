@@ -169,6 +169,9 @@ def demo_project_doc(seed: int = 11) -> ProjectDoc:
     bg, regions_l, links_l, worlds_l, labels_l = (l["id"] for l in root["layers"])
     data["metrics"].append({"id": "m-danger", "name": "Danger", "unit": "pts", "default": 0})
     data["requirements"] = [{"id": "req-ember", "name": "Ember Key"}, {"id": "req-ash", "name": "Rite of Ash"}]
+    # in Explore mode the rivers flow out of the Axis, the gilded worlds' glow breathes and the Axis's ring turns
+    next(s for s in data["styles"]["link"] if s["id"] == "ls-river")["look"]["flow"] = 40
+    next(s for s in data["styles"]["world"] if s["id"] == "ws-gilded")["look"]["pulse"] = 4
     els: list[Json] = root["elements"]
 
     els.append(
@@ -180,7 +183,7 @@ def demo_project_doc(seed: int = 11) -> ProjectDoc:
             "lore": "An endless sea of thought, whorled like a giant's fingertip. Ships of dream sail it.",
         }
     )
-    for ring_id, radius, gap, ticks, glow in (("axis-ring", 150, 10, 72, True), ("world-ring", 1260, 0, 180, False)):
+    for ring_id, radius, gap, ticks, glow, spin in (("axis-ring", 150, 10, 72, True, 3), ("world-ring", 1260, 0, 180, False, 0)):
         els.append(
             {
                 "kind": "ornament", "id": ring_id, "layerId": bg, "minZoom": None, "maxZoom": None, "center": {"x": 0, "y": 0}, "radius": radius,
@@ -189,6 +192,7 @@ def demo_project_doc(seed: int = 11) -> ProjectDoc:
                 "glow": {"color": "#f2c45a", "radius": 6, "opacity": 0.4} if glow else None,
                 "ticks": {"count": ticks, "length": 12 if glow else -14, "width": 1.5},
                 "motif": {"type": "ring"},
+                "spin": spin,
             }
         )
 

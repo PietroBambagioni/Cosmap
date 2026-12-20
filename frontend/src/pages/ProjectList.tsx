@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api } from '../api/client'
+import { api, describeError } from '../api/client'
 import type { ProjectSummary } from '../model/types'
 import { projectHref } from '../router'
 import { timeAgo } from '../ui/timeAgo'
@@ -14,7 +14,7 @@ export function ProjectList() {
     api
       .listProjects()
       .then(setProjects)
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(`Couldn't load the projects: ${describeError(e)}.`))
 
   useEffect(() => {
     void refresh()
@@ -28,7 +28,7 @@ export function ProjectList() {
       const project = await api.createProject(trimmed)
       window.location.hash = projectHref(project.id)
     } catch (e) {
-      setError(String(e))
+      setError(`Couldn't create the project: ${describeError(e)}.`)
     }
   }
 
@@ -38,7 +38,7 @@ export function ProjectList() {
       await api.deleteProject(id)
       await refresh()
     } catch (e) {
-      setError(String(e))
+      setError(`Couldn't delete the project: ${describeError(e)}.`)
     }
   }
 
@@ -65,7 +65,7 @@ export function ProjectList() {
       </form>
       {error && <p className="error">{error}</p>}
       {projects === null ? (
-        <p className="muted">Loading…</p>
+        !error && <p className="muted">Loading…</p>
       ) : projects.length === 0 ? (
         <p className="muted empty">No maps yet. Name one above to begin.</p>
       ) : (

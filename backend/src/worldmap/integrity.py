@@ -60,6 +60,9 @@ class _Checker:
         requirements = self._unique_ids(("requirements",), (r.id for r in self.doc.requirements))
         self._check_defaults()
         self._check_map_tree()
+        self._unique_ids(("views",), (v.id for v in self.doc.views))
+        for vi, view in enumerate(self.doc.views):
+            self._ref(view.map_id, set(self.maps), ("views", vi, "mapId"), "map")
 
         for mi, map_doc in enumerate(self.doc.maps):
             layer_ids = self._unique_ids(("maps", mi, "layers"), (layer.id for layer in map_doc.layers))

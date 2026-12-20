@@ -102,3 +102,18 @@ export function zoomAt(camera: Camera, screen: { x: number; y: number }, factor:
   const worldY = camera.y + screen.y / camera.zoom
   return { zoom, x: worldX - screen.x / zoom, y: worldY - screen.y / zoom }
 }
+
+type ScreenPoint = { x: number; y: number }
+
+/**
+ * Where two fingers that went down at `from` and are now at `to` (viewport pixels) take the view from `start`: zoomed
+ * by how much they spread apart, and with the world point that was midway between them still midway between them.
+ */
+export function pinchCamera(start: Camera, from: readonly [ScreenPoint, ScreenPoint], to: readonly [ScreenPoint, ScreenPoint]): Camera {
+  const spread = (p: readonly [ScreenPoint, ScreenPoint]) => Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y)
+  const mid = (p: readonly [ScreenPoint, ScreenPoint]) => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 })
+  const before = spread(from)
+  const zoom = clampZoom(before > 0 ? (start.zoom * spread(to)) / before : start.zoom)
+  const [m0, m1] = [mid(from), mid(to)]
+  return { zoom, x: start.x + m0.x / start.zoom - m1.x / zoom, y: start.y + m0.y / start.zoom - m1.y / zoom }
+}

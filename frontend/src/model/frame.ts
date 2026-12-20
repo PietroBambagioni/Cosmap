@@ -10,7 +10,7 @@ import { add, distance, length, scale, sub } from './geometry'
 import { unit } from './bezier'
 import type { Circle } from './linkPath'
 import { getMap } from './selectors'
-import type { Frame, Group, MapDoc, MapElement, Point, ProjectDoc, World } from './types'
+import type { Frame, Group, Link, MapDoc, MapElement, Point, ProjectDoc, World } from './types'
 
 export const DEFAULT_FRAME: Frame = { center: { x: 0, y: 0 }, radius: 400 }
 /** Room a fitted frame leaves about what it holds. */
@@ -79,14 +79,36 @@ export function nesting(doc: ProjectDoc, map: MapDoc): Nesting | null {
   return opener && opener.radius > 0 ? { parentId: parent.id, openerId: element.id, opener, frame: map.parent.frame } : null
 }
 
-const up = (n: Nesting, p: Point) => add(n.opener.center, scale(sub(p, n.frame.center), n.opener.radius / n.frame.radius))
-const down = (n: Nesting, p: Point) => add(n.frame.center, scale(sub(p, n.opener.center), n.frame.radius / n.opener.radius))
+/** A point of the submap, where it falls in the parent map. */
+export const up = (n: Nesting, p: Point) => add(n.opener.center, scale(sub(p, n.frame.center), n.opener.radius / n.frame.radius))
+/** A point of the parent map, where it falls in the submap. */
+export const down = (n: Nesting, p: Point) => add(n.frame.center, scale(sub(p, n.opener.center), n.frame.radius / n.opener.radius))
 
 /** A map and its ancestors, nearest first. */
 function ancestry(doc: ProjectDoc, mapId: string): MapDoc[] {
   const out: MapDoc[] = []
   for (let m = getMap(doc, mapId); m && out.length <= doc.maps.length; m = m.parent ? getMap(doc, m.parent.mapId) : undefined) {
     out.push(m)
+  }
+  return out
+}
+
+/** The deepest map that holds both maps, or is one of them. */
+export function commonAncestor(doc: ProjectDoc, aId: string, bId: string): string | null {
+  const b = ancestry(doc, bId)
+  return ancestry(doc, aId).find((m) => b.some((t) => t.id === m.id))?.id ?? null
+}
+
+/** The way down from map `ancestorId` to map `mapId`, a submap and how it sits at each step; null if `ancestorId` is not above it. */
+export function descent(doc: ProjectDoc, ancestorId: string, mapId: string): { mapId: string; nesting: Nesting }[] | null {
+  const chain = ancestry(doc, mapId)
+  const at = chain.findIndex((m) => m.id === ancestorId)
+  if (at < 0) return null
+  const out: { mapId: string; nesting: Nesting }[] = []
+  for (const m of chain.slice(0, at).reverse()) {
+    const n = nesting(doc, m)
+    if (!n) return null
+    out.push({ mapId: m.id, nesting: n })
   }
   return out
 }
@@ -117,6 +139,28 @@ export type Crossing =
   | { kind: 'inward'; circle: Circle }
   /** At a door on this map's frame, `normal` pointing out of it. */
   | { kind: 'door'; at: Point; normal: Point; frame: Circle }
+
+/** How far into the frame a line arriving at a door bends, at most. */
+const DOOR_PULL = 160
+
+/**
+ * A link to a world of another map, as this map draws it: from the local world into the element that opens the way
+ * down, or out to a door on the frame. The far end has no bends of its own: the link's via nodes and its far handle
+ * belong to the other map's view.
+ */
+export function crossCourse(exit: Exit, crossing: Crossing): { link: Link; source: Circle; target: Circle } {
+  const { link, local } = exit
+  const localIsSource = link.source.worldId === local.id
+  const far: Circle = crossing.kind === 'inward' ? crossing.circle : { center: crossing.at, radius: 0 }
+  // a line reaches a door square to the frame, from inside
+  const farHandle = crossing.kind === 'door' ? scale(crossing.normal, -Math.min(DOOR_PULL, 0.35 * distance(crossing.at, local.center))) : null
+  const handle = localIsSource ? link.sourceHandle : link.targetHandle
+  return {
+    link: { ...link, via: [], sourceHandle: localIsSource ? handle : farHandle, targetHandle: localIsSource ? farHandle : handle },
+    source: localIsSource ? local : far,
+    target: localIsSource ? far : local,
+  }
+}
 
 /** The handle at a link's end in this map: it also turns the door that end leaves through. */
 export function localHandle(exit: Exit): Point | null {

@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { addElement } from '../model/commands'
-import { newLink } from '../model/factory'
 import { getMap } from '../model/selectors'
 import type { World } from '../model/types'
-import { currentDoc, useDoc, useDocument } from '../store/document'
+import { currentDoc, useDoc } from '../store/document'
 import { useEditor, type LinkPick } from '../store/editor'
-import { targetLayerId } from './tools'
+import { linkWorlds, targetLayerId } from './tools'
 
 const WIDTH = 240
 /** Past this many worlds the list gets a filter. */
@@ -43,12 +41,7 @@ function Picker({ pick }: { pick: LinkPick }) {
     const editor = useEditor.getState()
     const map = getMap(currentDoc(), editor.mapId)
     const layerId = map ? targetLayerId(map, editor.activeLayerId) : null
-    if (map && layerId) {
-      const link = newLink(layerId, map.id, pick.sourceId, worldId)
-      link.target = { mapId: pick.mapId, worldId }
-      useDocument.getState().apply((d) => addElement(d, map.id, link))
-      editor.select([link.id])
-    }
+    if (map && layerId) linkWorlds(map, layerId, pick.sourceId, { mapId: pick.mapId, worldId })
     close()
   }
 

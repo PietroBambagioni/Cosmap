@@ -7,6 +7,7 @@ import { useEditor } from '../../store/editor'
 import { Checkbox, NumberField, Section, Select, TextArea, TextField } from '../../ui/fields'
 import { EmblemEditor } from '../emblem/EmblemEditor'
 import { WorldLookEditor } from '../LookEditors'
+import { linkWorlds, preferredLayerId, targetLayerId } from '../tools'
 import { ExitFields, SubmapFields } from './MapLinksFields'
 import { Details, editElement, styleMenu, type DraftOf } from './shared'
 
@@ -22,6 +23,13 @@ export function WorldInspector({ world }: { world: World }) {
   const inherited = resolveWorldLook(doc, { ...world, overrides: EMPTY_WORLD_LOOK }, group)
   const [editingEmblem, setEditingEmblem] = useState(false)
   const closeEmblem = useCallback(() => setEditingEmblem(false), [])
+  const others = (map?.elements ?? []).filter((e): e is World => e.kind === 'world' && e.id !== world.id).sort((a, b) => a.name.localeCompare(b.name))
+  /** The link tool's link, made without a pointer; the new link is selected, with its name field focused. */
+  const addLink = (targetId: string) => {
+    const layerId = map && (preferredLayerId(map, 'link') ?? targetLayerId(map, useEditor.getState().activeLayerId))
+    if (!map || !layerId || !targetId) return
+    useEditor.getState().requestFocus(linkWorlds(map, layerId, world.id, { mapId: map.id, worldId: targetId }))
+  }
   return (
     <>
       <Section title="World">
@@ -34,6 +42,14 @@ export function WorldInspector({ world }: { world: World }) {
           <NumberField label="Y" value={world.center.y} onCommit={(v, g) => v !== null && edit((w) => void (w.center.y = v), g)} />
         </div>
         <NumberField label="Radius" value={world.radius} min={0} exclusiveMin onCommit={(v, g) => v !== null && edit((w) => void (w.radius = v), g)} />
+        {others.length > 0 && (
+          <Select
+            label="Add link to…"
+            value=""
+            options={[{ value: '', label: 'Choose a world' }, ...others.map((w) => ({ value: w.id, label: w.name || 'Unnamed world' }))]}
+            onChange={addLink}
+          />
+        )}
       </Section>
       <Section title="Style">
         <Select

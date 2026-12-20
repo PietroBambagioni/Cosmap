@@ -14,7 +14,7 @@ export function testDoc(): ProjectDoc {
     elements: [],
   }
   return {
-    schemaVersion: 6,
+    schemaVersion: 8,
     name: 'Test',
     rootMapId: 'root',
     maps: [root],
@@ -25,6 +25,7 @@ export function testDoc(): ProjectDoc {
         border: { paint: { type: 'solid', color: '#ffffff' }, width: 1, dash: null, opacity: 1 },
         glow: { color: '#ffffff', radius: 0, opacity: 0 },
         accent: '#ffffff',
+        pulse: 0,
       },
       link: {
         color: '#ffffff',
@@ -40,6 +41,7 @@ export function testDoc(): ProjectDoc {
         wobble: 0,
         meander: 0,
         opacity: 1,
+        flow: 0,
       },
       text: {
         fontFamily: 'Cinzel',
@@ -54,6 +56,7 @@ export function testDoc(): ProjectDoc {
     },
     metrics: [],
     requirements: [],
+    views: [],
   }
 }
 

@@ -1,28 +1,47 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { PANEL_WIDTH, usePanel } from '../store/panel'
 import { Icon } from './icons'
 
-/** The side panel: resized by dragging its left edge, folded away to a narrow strip and back. */
+/** Below this width the panel is a sheet under the map (the same query is in index.css). */
+export const NARROW = '(max-width: 700px)'
+
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = matchMedia(NARROW)
+      query.addEventListener('change', onChange)
+      return () => query.removeEventListener('change', onChange)
+    },
+    () => matchMedia(NARROW).matches,
+  )
+}
+
+/**
+ * The side panel: resized by dragging its left edge, folded away to a narrow strip and back. In a narrow window it
+ * is a sheet under the map instead, and folds down to its tabs.
+ */
 export function PanelFrame({ children }: { children: ReactNode }) {
   const width = usePanel((s) => s.width)
   const collapsed = usePanel((s) => s.collapsed)
   const setCollapsed = usePanel((s) => s.setCollapsed)
-  if (collapsed) {
-    return (
-      <aside className="sidepanel collapsed">
-        <button className="icon" aria-label="Show panel" title="Show panel" onClick={() => setCollapsed(false)}>
-          <Icon name="panelShow" />
-        </button>
-      </aside>
-    )
+  const narrow = useNarrow()
+  // a folded sheet still shows its tabs: picking one unfolds it
+  const onClick = (e: MouseEvent) => {
+    if (collapsed && e.target instanceof Element && e.target.closest('[role="tab"]')) setCollapsed(false)
   }
+  // one toggle in the same place in both states, so the focus stays on it as the panel folds and unfolds
   return (
-    <aside className="sidepanel" style={{ width }}>
-      <Splitter width={width} />
-      <button className="icon panel-hide" aria-label="Hide panel" title="Hide panel" onClick={() => setCollapsed(true)}>
-        <Icon name="panelHide" />
+    <aside className={collapsed ? 'sidepanel collapsed' : 'sidepanel'} style={collapsed || narrow ? undefined : { width }} onClick={onClick}>
+      {!collapsed && !narrow && <Splitter width={width} />}
+      <button
+        className="icon panel-toggle"
+        aria-label={collapsed ? 'Show panel' : 'Hide panel'}
+        title={collapsed ? 'Show panel' : 'Hide panel'}
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        <Icon name={collapsed ? 'panelShow' : 'panelHide'} />
       </button>
-      {children}
+      {(!collapsed || narrow) && children}
     </aside>
   )
 }

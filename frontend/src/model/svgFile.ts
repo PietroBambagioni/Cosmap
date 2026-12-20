@@ -8,8 +8,7 @@ export const MAX_SVG_BYTES = 1024 * 1024
  * Null when `text` is not an SVG document (its first element, after any prolog and comments, is not `svg`).
  */
 export function svgAspect(text: string): number | null {
-  const body = text.replace(/^\uFEFF/, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi, '').trimStart()
-  const root = /^<svg\b[^>]*>/.exec(body)?.[0]
+  const root = /^<svg\b[^>]*>/.exec(afterProlog(text))?.[0]
   if (!root) return null
   const attribute = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`).exec(root)?.[2]
   const box = attribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
@@ -23,6 +22,22 @@ export function svgAspect(text: string): number | null {
     if (w > 0 && h > 0) return w / h
   }
   return 1
+}
+
+/**
+ * `text` from its first element on: past a byte order mark, and the processing instructions, comments, doctype and
+ * blanks before it. Scanned with indexOf, so a hostile file can't make it slow (a regex over the whole text was
+ * quadratic on many unclosed `<?`). An unclosed one is left in place, so the text is then not an SVG document.
+ */
+function afterProlog(text: string): string {
+  let at = text.startsWith('\uFEFF') ? 1 : 0
+  for (;;) {
+    while (at < text.length && /\s/.test(text[at]!)) at++
+    const [open, close] = text.startsWith('<?', at) ? ['<?', '?>'] : text.startsWith('<!--', at) ? ['<!--', '-->'] : /^<!DOCTYPE/i.test(text.slice(at, at + 9)) ? ['<!DOCTYPE', '>'] : ['', '']
+    const end = open ? text.indexOf(close, at + open.length) : -1
+    if (end < 0) return text.slice(at)
+    at = end + close.length
+  }
 }
 
 /** The SVG `file` as a data URL, and its proportions. Rejects a file too large or not an SVG, saying why. */

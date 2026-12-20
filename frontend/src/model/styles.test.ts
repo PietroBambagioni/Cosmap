@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_LINK_LOOK, linkMarkers, resolveLinkLook, resolveTextLook, resolveWorldLook } from './styles'
-import { group, testDoc, world } from './testDoc'
+import { newOrnament } from './factory'
+import { EMPTY_LINK_LOOK, hasMotion, linkMarkers, resolveLinkLook, resolveTextLook, resolveWorldLook } from './styles'
+import { group, link, testDoc, world } from './testDoc'
 
 describe('linkMarkers', () => {
   const look = resolveLinkLook(testDoc(), null, { ...testDoc().defaults.link, startMarker: 'none', endMarker: 'diamond' })
@@ -21,8 +22,8 @@ describe('linkMarkers', () => {
 describe('resolveWorldLook', () => {
   const doc = testDoc()
   doc.styles.world = [
-    { id: 'red', name: 'Red', look: { fill: { type: 'solid', color: '#ff0000' }, border: null, glow: null, accent: '#ff8888' } },
-    { id: 'blue', name: 'Blue', look: { fill: { type: 'solid', color: '#0000ff' }, border: null, glow: null, accent: null } },
+    { id: 'red', name: 'Red', look: { fill: { type: 'solid', color: '#ff0000' }, border: null, glow: null, accent: '#ff8888', pulse: null } },
+    { id: 'blue', name: 'Blue', look: { fill: { type: 'solid', color: '#0000ff' }, border: null, glow: null, accent: null, pulse: null } },
   ]
 
   it('gives a world with no style, in no group, the first style over the project defaults', () => {
@@ -84,5 +85,26 @@ describe('resolveLinkLook', () => {
     expect(resolveLinkLook(doc, 'gone', EMPTY_LINK_LOOK).dash).toEqual([0, 6])
     // a style of its own builds on the defaults, not on the first style
     expect(resolveLinkLook(doc, 'river', EMPTY_LINK_LOOK)).toEqual({ ...doc.defaults.link, width: 5 })
+  })
+})
+
+describe('hasMotion', () => {
+  it('finds a link that flows, a glow that breathes or an ornament that turns', () => {
+    const doc = testDoc()
+    doc.maps[0]!.elements.push(world('a', 0, 0), world('b', 100, 0), link('ab', ['root', 'a'], ['root', 'b']))
+    expect(hasMotion(doc)).toBe(false)
+    doc.styles.link = [{ id: 'river', name: 'River', look: { ...EMPTY_LINK_LOOK, flow: 30 } }]
+    expect(hasMotion(doc)).toBe(true)
+    doc.styles.link = []
+
+    // a pulse shows only in a glow
+    doc.defaults.world.pulse = 3
+    expect(hasMotion(doc)).toBe(false)
+    doc.defaults.world.glow = { color: '#ffffff', radius: 10, opacity: 0.5 }
+    expect(hasMotion(doc)).toBe(true)
+    doc.defaults.world.pulse = 0
+
+    doc.maps[0]!.elements.push({ ...newOrnament('fg', { x: 0, y: 0 }, 50), spin: -4 })
+    expect(hasMotion(doc)).toBe(true)
   })
 })

@@ -150,6 +150,14 @@ export function OrnamentInspector({ ornament }: { ornament: Ornament }) {
           <NumberField label="Width" value={ticks.width} min={0} exclusiveMin onCommit={(v, g) => v !== null && edit((o) => void (o.ticks && (o.ticks.width = v)), g)} />
         </div>
       )}
+      <NumberField
+        label="Spin (°/s, < 0 = counter-clockwise)"
+        value={ornament.spin}
+        min={-360}
+        max={360}
+        step={1}
+        onCommit={(v, g) => v !== null && edit((o) => void (o.spin = v), g)}
+      />
     </Section>
   )
 }

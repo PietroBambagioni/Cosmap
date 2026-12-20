@@ -213,9 +213,108 @@ export function findReach(doc: ProjectDoc, query: ReachQuery): Reached[] {
   return out
 }
 
+/** What to give up to open a way: any one of `ids`, or with `all`, only all of them together. */
+export interface Blockers {
+  ids: string[]
+  all: boolean
+}
+
+/** Why a query has no route: the first leg without one, and what closes it. */
+export interface NoRoute {
+  /** The leg with no way through: from the start or a stop to the next stop or the end. */
+  from: string
+  to: string
+  /** Requirements the traveller lacks that close every way; null if holding them wouldn't open one. */
+  needs: Blockers | null
+  /** Avoided worlds that close every way; null if going through them wouldn't open one. */
+  avoided: Blockers | null
+}
+
+/**
+ * Why `findRoute` finds no route for the query, found by searching its first failing leg again with constraints lifted:
+ * the requirements first, then the worlds to avoid, then both. Neither needs nor avoided set means no links lead from
+ * one end of the leg to the other at all. Null if there is a route, or if a world in the query is unknown.
+ */
+export function explainNoRoute(doc: ProjectDoc, query: RouteQuery): NoRoute | null {
+  const { mapOf, links } = graphOf(doc)
+  const stops = [query.startId, ...(query.via ?? []), query.endId]
+  if (!stops.every((id) => mapOf.has(id))) return null
+  const avoid = (query.avoid ?? []).filter((id) => !stops.includes(id))
+  const held = query.held
+  const missing = doc.requirements.map((r) => r.id).filter((id) => !held.includes(id))
+  const allHeld = [...held, ...missing]
+  const without = (ids: readonly string[], lifted: readonly string[]) => ids.filter((id) => !lifted.includes(id))
+  const linkById = new Map(links.map((l) => [l.id, l]))
+  // the requirements a route takes that the traveller lacks, and the avoided worlds it goes through
+  const lacked = (route: Route) => missing.filter((r) => route.steps.some((s) => s.linkId && linkById.get(s.linkId)?.requires.includes(r)))
+  const crossed = (route: Route) => avoid.filter((id) => route.steps.some((s) => s.worldId === id))
+
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1]!
+    const to = stops[i]!
+    const leg = (h: readonly string[], a: readonly string[]) => findRoute(doc, { startId: from, endId: to, weights: query.weights, held: h, avoid: a })
+    if (leg(held, avoid)) continue
+    const needs = blockers(missing, (ids) => leg([...held, ...ids], avoid), lacked)
+    if (needs) return { from, to, needs, avoided: null }
+    const avoided = blockers(avoid, (ids) => leg(held, without(avoid, ids)), crossed)
+    if (avoided) return { from, to, needs: null, avoided }
+    if (!leg(allHeld, [])) return { from, to, needs: null, avoided: null }
+    return {
+      from,
+      to,
+      needs: blockers(missing, (ids) => leg([...held, ...ids], []), lacked),
+      avoided: blockers(avoid, (ids) => leg(allHeld, without(avoid, ids)), crossed),
+    }
+  }
+  return null
+}
+
+/** The fewest constraints to lift for a way to open: every one that does it alone, else those the way found with all lifted uses. */
+function blockers(candidates: readonly string[], opensWith: (lifted: readonly string[]) => Route | null, used: (route: Route) => string[]): Blockers | null {
+  const route = opensWith(candidates)
+  if (!route) return null
+  const alone = candidates.length === 1 ? [...candidates] : candidates.filter((id) => opensWith([id]))
+  return alone.length > 0 ? { ids: alone, all: false } : { ids: used(route), all: true }
+}
+
+/**
+ * Whether two versions of a project have the same routes and reaches: the same metrics and requirements, the same worlds
+ * on the same maps, and the same links between them with the same direction, requirements and costs. An edit that only
+ * moves or restyles things (dragging a world, bending a link) leaves them the same. Compares by reference below the
+ * elements, as immer keeps what an edit leaves alone.
+ */
+export function sameRouteGraph(a: ProjectDoc, b: ProjectDoc): boolean {
+  if (a === b) return true
+  if (a.metrics !== b.metrics || a.requirements !== b.requirements) return false
+  const x = graphKey(a)
+  const y = graphKey(b)
+  return x.length === y.length && x.every((v, i) => v === y[i])
+}
+
+/** What routes go by, flat: each world's id and map, each link's id, ends, direction, requirements and costs. */
+function graphKey(doc: ProjectDoc): unknown[] {
+  const key: unknown[] = []
+  for (const map of doc.maps) {
+    for (const e of map.elements) {
+      if (e.kind === 'world') key.push(e.id, map.id)
+      else if (e.kind === 'link') key.push(e.id, e.source.worldId, e.target.worldId, e.direction, e.requires, e.costs)
+    }
+  }
+  return key
+}
+
 /** A metric amount as the explore mode writes it: at most two decimals, none if whole. */
 export function formatAmount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '')
+}
+
+/** An amount with its unit, which is written plural: made singular for exactly 1 ("1 day", "2 days", "1 pt"). */
+export function formatQuantity(n: number, unit: string): string {
+  const amount = formatAmount(n)
+  if (!unit) return amount
+  // "days" and "pts" lose their s; "ms", "gold" and "mass" stay as they are
+  const singular = amount === '1' && unit.length > 2 && unit.endsWith('s') && !unit.endsWith('ss')
+  return `${amount} ${singular ? unit.slice(0, -1) : unit}`
 }
 
 function totals(metrics: readonly Metric[], links: readonly Link[], steps: readonly RouteStep[]): Record<string, number> {

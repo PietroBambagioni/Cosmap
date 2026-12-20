@@ -74,7 +74,7 @@ test('the PNG export draws the image', async ({ page }) => {
   await placeImage(page, 500, 400, join(ART, 'emblems', 'world-tree.svg'))
   await expect(page.locator('.el-image')).toHaveCount(1)
   const withImage = await exportColors(page)
-  await page.keyboard.press('v')
+  await page.getByRole('button', { name: 'Select tool' }).click()
   await page.locator('.el-image').click()
   await page.keyboard.press('Delete')
   await expect(page.locator('.el-image')).toHaveCount(0)

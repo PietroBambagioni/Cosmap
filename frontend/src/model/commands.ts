@@ -6,6 +6,7 @@ import type { DocDraft } from '../store/document'
 import { newMap, newWorld } from './factory'
 import { frameAbout } from './frame'
 import { newId } from './ids'
+import { crossLinkCourses } from './linkCourse'
 import type { MapDoc, MapElement, Point, ProjectDoc } from './types'
 
 type DraftMap = DocDraft['maps'][number]
@@ -130,7 +131,7 @@ export function deleteElements(draft: DocDraft, ids: readonly string[]): void {
       const placement =
         element.kind === 'text' ? element.placement : element.kind === 'group' ? element.label.placement : null
       if (placement?.type === 'link' && doomed.has(placement.linkId)) {
-        const at = linkMidpoint(index, placement.linkId)
+        const at = linkMidpoint(draft, index, placement.linkId)
         const replacement = { type: 'point' as const, x: at.x, y: at.y, rotation: 0 }
         if (element.kind === 'text') element.placement = replacement
         else if (element.kind === 'group') element.label.placement = replacement
@@ -138,6 +139,7 @@ export function deleteElements(draft: DocDraft, ids: readonly string[]): void {
     }
   }
   draft.maps = draft.maps.filter((m) => !doomedMaps.has(m.id))
+  draft.views = draft.views.filter((v) => !doomedMaps.has(v.mapId))
   for (const map of draft.maps) {
     map.elements = map.elements.filter((e) => !doomed.has(e.id))
     if (map.parent && doomed.has(map.parent.elementId)) map.parent = null // unreachable: its subtree is gone
@@ -182,7 +184,7 @@ export function moveToSubmap(draft: DocDraft, mapId: string, ids: readonly strin
   for (const e of source.elements) {
     const placement = e.kind === 'text' ? e.placement : e.kind === 'group' ? e.label.placement : null
     if (placement?.type !== 'link' || wanted.has(e.id) === wanted.has(placement.linkId)) continue
-    const at = linkMidpoint(index, placement.linkId)
+    const at = linkMidpoint(draft, index, placement.linkId)
     const point = { type: 'point' as const, x: at.x, y: at.y, rotation: 0 }
     if (e.kind === 'text') e.placement = point
     else if (e.kind === 'group') e.label.placement = point
@@ -235,9 +237,20 @@ export function moveToSubmap(draft: DocDraft, mapId: string, ids: readonly strin
   return opener
 }
 
-function linkMidpoint(index: Map<string, DraftElement>, linkId: string): Point {
+/**
+ * Halfway along a link, in the map it is stored in: between its worlds' centers, or for a link to another map, along
+ * the course that map draws it on. The origin for a link the document doesn't have.
+ */
+function linkMidpoint(draft: DocDraft, index: Map<string, DraftElement>, linkId: string): Point {
   const link = index.get(linkId)
   if (link?.kind !== 'link') return { x: 0, y: 0 }
+  if (link.source.mapId !== link.target.mapId) {
+    const map = draft.maps.find((m) => m.elements.some((e) => e.id === linkId))
+    const nodes = map && crossLinkCourses(draft, map, new Set([linkId])).get(linkId)
+    if (!nodes) return { x: 0, y: 0 }
+    const [first, last] = [nodes[0]!, nodes.at(-1)!]
+    return { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }
+  }
   const a = index.get(link.source.worldId)
   const b = index.get(link.target.worldId)
   if (a?.kind !== 'world' || b?.kind !== 'world') return { x: 0, y: 0 }
@@ -247,7 +260,8 @@ function linkMidpoint(index: Map<string, DraftElement>, linkId: string): Point {
 /**
  * Insert copies of `elements` into a map with fresh ids, shifted by `offset`.
  * References between copied elements are remapped; links whose ends were not
- * both copied are dropped; copies never open a submap. References to styles,
+ * both copied are dropped, and text that followed a link not copied is set down
+ * halfway along it; copies never open a submap. References to styles,
  * metrics and requirements the document does not have (the elements were copied
  * from another project, or before one was deleted) are dropped. Returns the new ids.
  */
@@ -309,13 +323,19 @@ export function pasteElements(
     }
     copies.push(copy)
   }
+  const index = draftElements(draft)
   for (const copy of copies) {
     const placement = copy.kind === 'text' ? copy.placement : copy.kind === 'group' ? copy.label.placement : null
     if (placement?.type === 'link') {
       const linkCopy = ids.get(placement.linkId)
-      if (linkCopy && copies.some((c) => c.id === linkCopy)) placement.linkId = linkCopy
-      else if (copy.kind === 'text') copy.placement = { type: 'point', x: 0, y: 0, rotation: 0 }
-      else if (copy.kind === 'group') copy.label.placement = { type: 'point', x: 0, y: 0, rotation: 0 }
+      if (linkCopy && copies.some((c) => c.id === linkCopy)) {
+        placement.linkId = linkCopy
+        continue
+      }
+      const at = linkMidpoint(draft, index, placement.linkId)
+      const point = { type: 'point' as const, x: at.x, y: at.y, rotation: 0 }
+      if (copy.kind === 'text') copy.placement = point
+      else if (copy.kind === 'group') copy.label.placement = point
     }
   }
   const draftCopies = copies as DraftElement[]

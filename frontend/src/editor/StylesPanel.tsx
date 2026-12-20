@@ -4,6 +4,7 @@ import type { ResolvedLinkLook, ResolvedTextLook, ResolvedWorldLook } from '../m
 import type { LinkLook, TextLook, WorldLook } from '../model/types'
 import { useDoc, useDocument, type DocDraft } from '../store/document'
 import { TextField } from '../ui/fields'
+import { useTabs } from '../ui/useTabs'
 import { LinkLookEditor, TextLookEditor, WorldLookEditor } from './LookEditors'
 
 const KINDS = [
@@ -14,19 +15,21 @@ const KINDS = [
 ] as const
 
 type Kind = (typeof KINDS)[number]['kind']
+const KIND_IDS = KINDS.map((k) => k.kind)
 
 export function StylesPanel() {
   const [kind, setKind] = useState<Kind>('world')
+  const aria = useTabs(KIND_IDS, kind, setKind)
   return (
     <div className="styles-panel">
-      <div className="row segmented" role="tablist" aria-label="Style kind">
+      <div className="row segmented" {...aria.list} aria-label="Style kind">
         {KINDS.map((k) => (
-          <button key={k.kind} role="tab" aria-selected={kind === k.kind} className={kind === k.kind ? 'active' : ''} onClick={() => setKind(k.kind)}>
+          <button key={k.kind} {...aria.tab(k.kind)} className={kind === k.kind ? 'active' : ''}>
             {k.label}
           </button>
         ))}
       </div>
-      {kind === 'defaults' ? <DefaultsEditor /> : <StyleList kind={kind} />}
+      <div {...aria.panel}>{kind === 'defaults' ? <DefaultsEditor /> : <StyleList kind={kind} />}</div>
     </div>
   )
 }

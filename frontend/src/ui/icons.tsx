@@ -38,6 +38,9 @@ const ICONS = {
   undo: <path d="M7.5 4.5 4 8l3.5 3.5M4 8h7.5a4.25 4.25 0 0 1 0 8.5H9" />,
   redo: <path d="M12.5 4.5 16 8l-3.5 3.5M16 8H8.5a4.25 4.25 0 0 0 0 8.5H11" />,
   back: <path d="M12 4.5 6.5 10l5.5 5.5" />,
+  forward: <path d="M8 4.5l5.5 5.5L8 15.5" />,
+  play: <path d="M6.5 4.5v11l9-5.5z" />,
+  pause: <path d="M7 5v10M13 5v10" />,
   plus: <path d="M5 10h10M10 5v10" />,
   minus: <path d="M5 10h10" />,
   fit: <path d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" />,
@@ -70,6 +73,76 @@ const ICONS = {
     </g>
   ),
   close: <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />,
+  minimap: (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <rect x="9" y="7.5" width="5.5" height="4.5" rx="0.8" />
+    </>
+  ),
+  alignLeft: (
+    <>
+      <path d="M3.5 3v14" />
+      <rect x="6.5" y="5" width="10" height="3.5" rx="1" />
+      <rect x="6.5" y="11.5" width="6" height="3.5" rx="1" />
+    </>
+  ),
+  alignCenter: (
+    <>
+      <path d="M10 3v14" />
+      <rect x="4" y="5" width="12" height="3.5" rx="1" />
+      <rect x="6.5" y="11.5" width="7" height="3.5" rx="1" />
+    </>
+  ),
+  alignRight: (
+    <>
+      <path d="M16.5 3v14" />
+      <rect x="3.5" y="5" width="10" height="3.5" rx="1" />
+      <rect x="7.5" y="11.5" width="6" height="3.5" rx="1" />
+    </>
+  ),
+  alignTop: (
+    <>
+      <path d="M3 3.5h14" />
+      <rect x="5" y="6.5" width="3.5" height="10" rx="1" />
+      <rect x="11.5" y="6.5" width="3.5" height="6" rx="1" />
+    </>
+  ),
+  alignMiddle: (
+    <>
+      <path d="M3 10h14" />
+      <rect x="5" y="4" width="3.5" height="12" rx="1" />
+      <rect x="11.5" y="6.5" width="3.5" height="7" rx="1" />
+    </>
+  ),
+  alignBottom: (
+    <>
+      <path d="M3 16.5h14" />
+      <rect x="5" y="3.5" width="3.5" height="10" rx="1" />
+      <rect x="11.5" y="7.5" width="3.5" height="6" rx="1" />
+    </>
+  ),
+  spaceX: (
+    <>
+      <path d="M2.5 3v14M17.5 3v14" />
+      <rect x="7.5" y="5.5" width="5" height="9" rx="1" />
+    </>
+  ),
+  spaceY: (
+    <>
+      <path d="M3 2.5h14M3 17.5h14" />
+      <rect x="5.5" y="7.5" width="9" height="5" rx="1" />
+    </>
+  ),
+  ring: (
+    <>
+      <circle cx="10" cy="10" r="6.5" strokeDasharray="1.6 2.2" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="10" cy="3.5" r="2" />
+        <circle cx="15.6" cy="13.25" r="2" />
+        <circle cx="4.4" cy="13.25" r="2" />
+      </g>
+    </>
+  ),
   panelHide: <path d="M5 5.5 9.5 10 5 14.5M10.5 5.5 15 10l-4.5 4.5" />,
   panelShow: <path d="M15 5.5 10.5 10l4.5 4.5M9.5 5.5 5 10l4.5 4.5" />,
 } satisfies Record<string, ReactNode>

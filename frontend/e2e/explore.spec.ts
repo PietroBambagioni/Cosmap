@@ -210,3 +210,57 @@ test('routes: stops on the way, worlds to keep away from, and what is within rea
   await expect(route.locator('li')).toHaveText(['A', 'D', 'C'])
   await expect(page.locator('.explore-overlay .reach-stop')).toHaveCount(0)
 })
+
+test('metric view: links colored by what they cost, closed ones dashed, links to other maps too', async ({ page, request }) => {
+  const id = await createProjectWith(request, 'Metric test', (doc, layer) => {
+    const W = layer(0, 'Worlds')
+    const L = layer(0, 'Links')
+    doc.requirements = [{ id: 'key', name: 'Silver Key' }]
+    doc.maps[0].elements.push(
+      worldEl('A', W, -300, 0),
+      worldEl('B', W, 0, -150),
+      worldEl('C', W, 300, 0),
+      worldEl('D', W, 0, 150),
+      worldEl('Gate', W, -300, 250, { submapId: 'inner' }),
+      linkEl('ab', L, ['root', 'A'], ['root', 'B'], { costs: { 'm-days': 1 } }),
+      linkEl('bc', L, ['root', 'B'], ['root', 'C'], { costs: { 'm-days': 3 } }),
+      linkEl('ad', L, ['root', 'A'], ['root', 'D'], { costs: { 'm-days': 2 }, requires: ['key'] }),
+      linkEl('down', L, ['root', 'D'], ['inner', 'Hall']),
+    )
+    doc.maps.push({
+      id: 'inner', name: 'Inner Realm', parent: { mapId: 'root', elementId: 'Gate', frame: { center: { x: 0, y: 0 }, radius: 200 } },
+      background: { type: 'solid', color: '#14201f' },
+      layers: [{ id: 'inner-worlds', name: 'Worlds', visible: true, locked: false, minZoom: null, maxZoom: null }],
+      elements: [worldEl('Hall', 'inner-worlds', 0, 0)],
+    })
+  })
+  await page.goto(`/#/p/${id}`)
+  await page.getByRole('button', { name: 'Explore' }).click()
+  await page.getByRole('tab', { name: 'Route' }).click()
+  const links = page.locator('.metric-overlay .metric-link')
+  const line = (link: string) => page.locator(`[data-metric-link="${link}"] path:not(.metric-casing)`)
+  await expect(links).toHaveCount(0)
+
+  await page.getByLabel('Color links by').selectOption({ label: 'Travel time' })
+  // the one into the submap is drawn too, into the Gate
+  await expect(links).toHaveCount(4)
+  await expect(line('bc')).toHaveAttribute('stroke', '#ffceb3') // the dearest
+  await expect(line('ab')).toHaveAttribute('stroke', '#cb723f') // a third of the way up the ramp
+  await expect(page.locator('.metric-overlay .closed')).toHaveCount(1)
+  const key = page.getByRole('group', { name: 'Key to the link colors' })
+  await expect(key).toContainText('0')
+  await expect(key).toContainText('3 days')
+  await expect(key).toContainText('Closed: needs what the traveller lacks')
+  await page.getByLabel('Silver Key').check()
+  await expect(page.locator('.metric-overlay .closed')).toHaveCount(0)
+
+  // inside the submap, the same link leaves through a door
+  await page.locator('[data-enter="inner"]').click()
+  await expect(page.getByRole('navigation', { name: 'Map trail' })).toContainText('Inner Realm')
+  await expect(links).toHaveCount(1)
+  await expect(page.locator('[data-metric-link="down"]')).toHaveCount(1)
+
+  await page.getByLabel('Color links by').selectOption({ label: 'Their own style' })
+  await expect(page.locator('.metric-overlay')).toHaveCount(0)
+})
+

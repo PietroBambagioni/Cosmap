@@ -45,7 +45,7 @@ test('draw a region with the pen, add a ring and text along a link, then reload'
   await expect(page.locator('.el-ornament line').first()).toBeAttached()
 
   // two worlds and a link for the text to follow
-  await page.keyboard.press('w')
+  await page.getByRole('button', { name: 'World tool' }).click()
   await at(250, 600)
   await at(550, 600)
   await page.keyboard.press('l')

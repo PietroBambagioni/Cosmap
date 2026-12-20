@@ -121,6 +121,7 @@ export function newOrnament(layerId: string, center: Point, radius: number): Orn
     radius,
     startAngle: 0,
     endAngle: 360,
+    spin: 0,
     stroke: {
       paint: {
         type: 'linear',

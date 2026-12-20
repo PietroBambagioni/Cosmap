@@ -53,7 +53,7 @@ export function resolveTextLook(ctx: StyleContext, styleId: string | null, overr
   return merge<TextLook>([ctx.defaults.text, style, overrides]) as ResolvedTextLook
 }
 
-export const EMPTY_WORLD_LOOK: WorldLook = { fill: null, border: null, glow: null, accent: null }
+export const EMPTY_WORLD_LOOK: WorldLook = { fill: null, border: null, glow: null, accent: null, pulse: null }
 
 export const EMPTY_LINK_LOOK: LinkLook = {
   color: null,
@@ -69,6 +69,7 @@ export const EMPTY_LINK_LOOK: LinkLook = {
   wobble: null,
   meander: null,
   opacity: null,
+  flow: null,
 }
 
 export const EMPTY_TEXT_LOOK: TextLook = {
@@ -80,4 +81,18 @@ export const EMPTY_TEXT_LOOK: TextLook = {
   uppercase: null,
   color: null,
   outline: null,
+}
+
+/** Whether anything in the project moves in Explore mode: a link that flows, a world whose glow breathes, an ornament that turns. */
+export function hasMotion(doc: ProjectDoc): boolean {
+  return doc.maps.some((map) =>
+    map.elements.some((e) => {
+      if (e.kind === 'link') return resolveLinkLook(doc, e.styleId, e.overrides).flow > 0
+      if (e.kind === 'ornament') return e.spin !== 0
+      if (e.kind !== 'world') return false
+      const group = e.groupId ? map.elements.find((g): g is Group => g.kind === 'group' && g.id === e.groupId) : undefined
+      const look = resolveWorldLook(doc, e, group)
+      return look.pulse > 0 && look.glow.radius > 0 && look.glow.opacity > 0
+    }),
+  )
 }

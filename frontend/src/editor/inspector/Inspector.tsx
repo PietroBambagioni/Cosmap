@@ -8,6 +8,7 @@ import { deleteSelection, groupSelection } from '../actions'
 import { ImageInspector, OrnamentInspector, RegionInspector, TextInspector } from './DecorationInspectors'
 import { GroupInspector } from './GroupInspector'
 import { LinkInspector } from './LinkInspector'
+import { ArrangeFields } from './ArrangeFields'
 import { MoveToSubmap } from './MapLinksFields'
 import { CommonFields } from './shared'
 import { WorldInspector } from './WorldInspector'
@@ -102,6 +103,7 @@ function MultiInspector({ map, elements }: { map: MapDoc; elements: MapElement[]
           Delete
         </button>
       </Section>
+      <ArrangeFields map={map} elements={elements} />
     </div>
   )
 }

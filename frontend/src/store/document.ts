@@ -8,8 +8,11 @@ export type Recipe = (draft: DocDraft) => void
 
 interface DocumentStore {
   history: History<ProjectDoc> | null
+  /** Set when edits could no longer be saved (another tab saved first): apply, undo and redo do nothing. */
+  readOnly: boolean
   load: (doc: ProjectDoc) => void
   unload: () => void
+  setReadOnly: (readOnly: boolean) => void
   /** Apply an edit. Edits sharing a gesture id (one drag) undo as one step. */
   apply: (recipe: Recipe, gesture?: string) => void
   undo: () => void
@@ -18,12 +21,14 @@ interface DocumentStore {
 
 export const useDocument = create<DocumentStore>()((set) => ({
   history: null,
-  load: (doc) => set({ history: { present: doc, past: [], future: [] } }),
-  unload: () => set({ history: null }),
+  readOnly: false,
+  load: (doc) => set({ history: { present: doc, past: [], future: [] }, readOnly: false }),
+  unload: () => set({ history: null, readOnly: false }),
+  setReadOnly: (readOnly) => set({ readOnly }),
   apply: (recipe, gesture) =>
-    set((s) => (s.history ? { history: change(s.history, recipe, gesture ?? null) } : s)),
-  undo: () => set((s) => (s.history ? { history: undo(s.history) } : s)),
-  redo: () => set((s) => (s.history ? { history: redo(s.history) } : s)),
+    set((s) => (s.history && !s.readOnly ? { history: change(s.history, recipe, gesture ?? null) } : s)),
+  undo: () => set((s) => (s.history && !s.readOnly ? { history: undo(s.history) } : s)),
+  redo: () => set((s) => (s.history && !s.readOnly ? { history: redo(s.history) } : s)),
 }))
 
 /** The current document. Only call from components rendered while a project is open. */

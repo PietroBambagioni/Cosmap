@@ -121,7 +121,40 @@ def _v5_to_v6(doc: Json) -> Json:
     return doc
 
 
-_STEPS: dict[int, Callable[[Json], Json]] = {1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4, 4: _v4_to_v5, 5: _v5_to_v6}
+def _v6_to_v7(doc: Json) -> Json:
+    """Projects gain saved views, the tour; there are none yet."""
+    doc["views"] = []
+    return doc
+
+
+def _v7_to_v8(doc: Json) -> Json:
+    """Links gain a flow, worlds a pulse and ornaments a spin: the defaults keep everything still."""
+    doc["defaults"]["link"]["flow"] = 0
+    doc["defaults"]["world"]["pulse"] = 0
+    for style in doc["styles"]["link"]:
+        style["look"]["flow"] = None
+    for style in doc["styles"]["world"]:
+        style["look"]["pulse"] = None
+    for map_doc in doc["maps"]:
+        for element in map_doc["elements"]:
+            if element["kind"] == "link":
+                element["overrides"]["flow"] = None
+            elif element["kind"] == "world":
+                element["overrides"]["pulse"] = None
+            elif element["kind"] == "ornament":
+                element["spin"] = 0
+    return doc
+
+
+_STEPS: dict[int, Callable[[Json], Json]] = {
+    1: _v1_to_v2,
+    2: _v2_to_v3,
+    3: _v3_to_v4,
+    4: _v4_to_v5,
+    5: _v5_to_v6,
+    6: _v6_to_v7,
+    7: _v7_to_v8,
+}
 
 
 def migrate(doc: Json) -> Json:

@@ -6,13 +6,15 @@
   --panel-3: #303036;
   --line: #2b2b30;
   --line-strong: #3e3e45;
+  /* the edge of a field or of the chosen segment: 3:1 against the panels, so the control can be made out */
+  --line-field: #6c6c75;
   --text: #ececef;
   --muted: #9a9aa3;
-  --faint: #6c6c75;
+  --faint: #8e8e97;
   --accent: #4d9bff;
   --accent-ink: #061528;
   --accent-soft: rgb(77 155 255 / 0.16);
-  --danger: #f0605a;
+  --danger: #f47a75;
   --warn: #e3b341;
   --ok: #4cc38a;
   --radius: 6px;
@@ -57,26 +59,22 @@ textarea {
 input,
 select,
 textarea {
-  border-color: var(--line);
+  border-color: var(--line-field);
 }
 
 input:hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--line-strong);
+  border-color: var(--faint);
 }
 
-input:focus,
+/* fields show focus on their border; checkboxes, radios and sliders have none to show, and keep :focus-visible's outline */
+input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus,
 select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-input[type='checkbox'],
-input[type='radio'] {
-  box-shadow: none;
 }
 
 input[type='range'] {
@@ -215,6 +213,17 @@ a {
   align-self: flex-end;
 }
 
+/* read by screen readers, not shown */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* a pill group: one choice among few */
 .segmented {
   display: flex;
@@ -243,7 +252,9 @@ a {
 .segmented button.active {
   background: var(--panel-3);
   color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  box-shadow:
+    inset 0 0 0 1px var(--line-field),
+    0 1px 2px rgb(0 0 0 / 0.35);
 }
 
 /* ---------- home and pages ---------- */
@@ -397,11 +408,14 @@ a {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  /* what a phone's browser bars leave: 100vh would put the bottom of the page under them */
+  height: 100dvh;
 }
 
 .topbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* the tools at the end never shrink under the mode switch: the name gives way, and the switch leaves the centre */
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
   height: 48px;
@@ -494,14 +508,61 @@ a {
 
 .save-conflict,
 .save-invalid,
-.save-offline {
+.save-offline,
+.save-failed {
   color: var(--danger);
 }
 
 .save-conflict::before,
 .save-invalid::before,
-.save-offline::before {
+.save-offline::before,
+.save-failed::before {
   background: var(--danger);
+}
+
+.save-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 8px 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--danger);
+  font-size: 13px;
+}
+
+.save-banner p {
+  margin: 0 0 4px;
+  color: var(--danger);
+}
+
+.save-banner ul {
+  margin: 0;
+  padding-left: 18px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.save-banner button {
+  flex: none;
+  margin-left: auto;
+}
+
+/* a native <dialog>: showModal makes the editor behind it inert */
+.save-notice {
+  padding: 0;
+  border: none;
+  color: inherit;
+}
+
+.save-notice::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.save-notice .row {
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 .workspace {
@@ -563,7 +624,8 @@ a {
   color: var(--accent-ink);
 }
 
-.tool:hover::after {
+.tool:hover::after,
+.tool:focus-visible::after {
   content: attr(data-tip) '   ' attr(data-key);
   white-space: pre;
   position: absolute;
@@ -621,13 +683,13 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-.maps-panel ul {
+.map-list {
   margin: 0;
   padding: 8px 0;
   list-style: none;
 }
 
-.maps-panel li {
+.map-list > li {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -635,7 +697,7 @@ a {
   border-left: 2px solid transparent;
 }
 
-.maps-panel li[aria-current='page'] {
+.map-list > li[aria-current='page'] {
   border-left-color: var(--accent);
   background: var(--panel-2);
 }
@@ -682,6 +744,183 @@ a {
   background: var(--panel-2);
 }
 
+/* above the zoom controls, in the corner */
+.minimap,
+.minimap-show {
+  position: absolute;
+  right: 12px;
+  bottom: 56px;
+  z-index: 2;
+}
+
+.minimap {
+  padding: 4px;
+  line-height: 0;
+}
+
+.minimap svg {
+  display: block;
+  border-radius: 5px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.minimap .minimap-hide {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  background: rgb(0 0 0 / 0.5);
+  color: var(--text);
+}
+
+.minimap-view {
+  fill: rgb(77 155 255 / 0.14);
+  stroke: var(--accent);
+}
+
+.minimap-route {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linejoin: round;
+}
+
+.minimap-frame {
+  fill: none;
+  stroke: var(--muted);
+}
+
+/* the map's motion, in Explore mode (render/motion.ts); paused, it holds still where it is */
+@keyframes flow {
+  to {
+    stroke-dashoffset: calc(var(--flow-period) * -1px);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    fill-opacity: 0.4;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* over the map, on a compositor layer of its own (see Canvas) */
+.flow-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.flow {
+  animation: flow linear infinite;
+}
+
+/* opacity only: a transform on an SVG element makes Chrome repaint what is under it every frame, ten times the cost */
+.pulse {
+  animation: pulse ease-in-out infinite;
+}
+
+.spin {
+  animation: spin linear infinite;
+  transform-box: view-box;
+}
+
+.motion-paused :is(.flow, .pulse, .spin) {
+  animation-play-state: paused;
+}
+
+/* the tour: a card at the bottom left, over the map */
+.tour-card {
+  position: absolute;
+  left: 12px;
+  bottom: 56px;
+  z-index: 3;
+  width: min(380px, calc(100% - 260px));
+  /* beside a wide panel the room left of the minimap gets small: the card covers the minimap rather than squash */
+  min-width: min(240px, calc(100% - 24px));
+  max-height: 45%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: var(--float);
+}
+
+.tour-card header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.tour-card h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+}
+
+.tour-card .markdown {
+  overflow-y: auto;
+}
+
+.tour-card footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tour-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.tour-list,
+.view-list {
+  margin: 0;
+  padding: 0 0 0 22px;
+}
+
+.tour-list li {
+  padding: 3px 0;
+}
+
+.tour-list button[aria-current] {
+  font-weight: 600;
+}
+
+.views-panel > button {
+  margin-bottom: 12px;
+}
+
+.view-list {
+  padding: 0;
+  list-style: none;
+}
+
+.view-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
 .breadcrumb {
   position: absolute;
   top: 12px;
@@ -696,6 +935,24 @@ a {
   white-space: nowrap;
 }
 
+/* on an empty map in edit mode, how to start: never in the way of a click */
+.canvas-hint {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  margin: 0;
+  padding: 5px 12px;
+  background: var(--panel);
+  border-radius: 8px;
+  box-shadow: var(--float);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---------- canvas ---------- */
 
 .canvas {
@@ -708,8 +965,30 @@ a {
   touch-action: none;
 }
 
+/* a ring when tabbed to, inside the edge since the canvas fills its frame; focused by a click (see Canvas), none */
+.canvas:focus {
+  outline: none;
+}
+
+.canvas:focus-visible:not([data-pointer-focus]) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .canvas .layer-locked {
   pointer-events: none;
+}
+
+/* world labels too small on screen to read (see MapView) show on hover; the PNG export draws a copy of the canvas
+   without this sheet, and print, keep them all */
+@media screen {
+  .canvas .label-small {
+    visibility: hidden;
+  }
+
+  .canvas .el-world:hover > .label-small {
+    visibility: visible;
+  }
 }
 
 .canvas .el {
@@ -859,6 +1138,21 @@ a {
   font-weight: 600;
 }
 
+.metric-overlay path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the surface the ramp was checked against, under every line */
+.metric-overlay .metric-casing {
+  stroke: #101012;
+}
+
+.metric-overlay .closed path:not(.metric-casing) {
+  stroke: #8a8a93;
+}
+
 .explore-overlay .avoid-mark {
   stroke: var(--danger);
   stroke-linecap: round;
@@ -878,8 +1172,6 @@ a {
 
 .sidepanel.collapsed {
   width: 42px;
-  align-items: center;
-  padding-top: 6px;
 }
 
 /* room at the end of the tabs for the button that folds the panel away */
@@ -887,7 +1179,7 @@ a {
   padding-right: 42px;
 }
 
-.panel-hide {
+.panel-toggle {
   position: absolute;
   top: 7px;
   right: 6px;
@@ -909,6 +1201,66 @@ a {
 .panel-splitter.dragging {
   background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
   outline: none;
+}
+
+/* a narrow window, a phone: the panel is a sheet under the map, which gets the whole width (the query is in PanelFrame too) */
+@media (max-width: 700px) {
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 48px;
+    padding: 6px 10px;
+    row-gap: 6px;
+  }
+
+  /* the name gives way; the editor's tools go to a row of their own */
+  .topbar > .topbar-side:first-child,
+  .viewer-title {
+    flex: 1 1 0;
+  }
+
+  .topbar-side.end {
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .workspace {
+    flex-direction: column;
+  }
+
+  .sidepanel,
+  .sidepanel.collapsed {
+    width: auto;
+    height: 45%;
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* folded, the sheet keeps its tabs */
+  .sidepanel.collapsed {
+    height: auto;
+  }
+
+  .sidepanel.collapsed .panel-body {
+    display: none;
+  }
+
+  /* the chevrons point down to fold the sheet, up to unfold it */
+  .panel-toggle .ico {
+    transform: rotate(90deg);
+  }
+
+  .tour-card {
+    right: 12px;
+    width: auto;
+  }
+
+  /* the tour card takes the width the minimap had */
+  .canvas-wrap:has(.tour-card) :is(.minimap, .minimap-show) {
+    display: none;
+  }
 }
 
 .tabs {
@@ -1154,6 +1506,17 @@ input[aria-invalid='true'] {
   line-height: 1.5;
 }
 
+/* headings in lore and captions sit below the card's title, and are smaller than it */
+.markdown :is(h3, h4, h5, h6) {
+  margin: 0.8em 0 0.3em;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.markdown h3 {
+  font-size: 1.1em;
+}
+
 .lore-card .facts {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1211,15 +1574,38 @@ input[aria-invalid='true'] {
   color: var(--muted);
 }
 
-/* ---------- search ---------- */
-
-.search-backdrop {
-  place-items: start center;
-  padding-top: 12vh;
+.arrange-tools {
+  gap: 0;
+  flex-wrap: wrap;
 }
+
+.arrange-gap {
+  width: 8px;
+}
+
+.metric-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metric-legend > svg {
+  display: block;
+  width: 100%;
+  height: 12px;
+}
+
+.metric-legend .metric-closed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- search ---------- */
 
 .search-dialog {
   width: 520px;
+  margin-top: 12vh;
 }
 
 .search-dialog input {
@@ -1234,6 +1620,7 @@ input[aria-invalid='true'] {
 
 .search-dialog input:focus {
   box-shadow: none;
+  border-bottom-color: var(--accent);
 }
 
 .search-results {
@@ -1288,6 +1675,17 @@ input[aria-invalid='true'] {
   box-shadow:
     0 24px 64px rgb(0 0 0 / 0.5),
     0 0 0 1px var(--line);
+}
+
+/* a native <dialog> shown with showModal(), in the top layer over an inert page */
+dialog.modal {
+  padding: 0;
+  border: none;
+  color: inherit;
+}
+
+dialog.modal::backdrop {
+  background: rgb(0 0 0 / 0.6);
 }
 
 .modal-header {

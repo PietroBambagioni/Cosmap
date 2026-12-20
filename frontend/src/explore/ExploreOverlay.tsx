@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { linkLine, linkNodes } from '../model/linkPath'
-import { formatAmount, type Route } from '../model/routes'
+import { formatQuantity, type Route } from '../model/routes'
 import { resolveLinkLook, type StyleContext } from '../model/styles'
 import type { MapDoc, World } from '../model/types'
 import type { ReachResult } from './useRouteResult'
@@ -93,7 +93,7 @@ function ReachMarks({ reach, worlds, px }: { reach: ReachResult; worlds: Readonl
           <g key={r.worldId} className="reach-stop" data-reached={r.worldId}>
             <circle cx={w.center.x} cy={w.center.y} r={ring} strokeWidth={2 * px} fill="none" />
             <text x={w.center.x} y={w.center.y - ring - 4 * px} fontSize={11 * px} strokeWidth={3 * px} textAnchor="middle">
-              {formatAmount(r.total)} {reach.metric.unit}
+              {formatQuantity(r.total, reach.metric.unit)}
             </text>
           </g>
         )

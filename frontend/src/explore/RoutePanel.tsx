@@ -1,13 +1,19 @@
-import { formatAmount as fmt, normalizeWeights } from '../model/routes'
+import { METRIC_RAMP, METRIC_WIDTH } from '../model/metricScale'
+import { formatQuantity, normalizeWeights, type NoRoute } from '../model/routes'
 import type { ProjectDoc, World } from '../model/types'
 import { useDoc } from '../store/document'
 import { useExplore, type RoutePick } from '../store/explore'
-import { Checkbox, NumberField } from '../ui/fields'
+import { Checkbox, NumberField, Select } from '../ui/fields'
 import { goToMap } from './navigation'
-import { reachMetric, routeFind, useReachResult, useRouteResult } from './useRouteResult'
+import { reachMetric, routeFind, useMetricView, useNoRoute, useReachResult, useRouteResult, type MetricView } from './useRouteResult'
 
 function allWorlds(doc: ProjectDoc): { world: World; mapName: string }[] {
   return doc.maps.flatMap((m) => m.elements.filter((e): e is World => e.kind === 'world').map((world) => ({ world, mapName: m.name })))
+}
+
+/** "A", "A or B", "A, B and C". */
+function listOf(items: string[], word: 'and' | 'or'): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${word} ${items.at(-1)}`
 }
 
 const PICK_LABEL: Record<RoutePick, string> = {
@@ -22,6 +28,7 @@ export function RoutePanel() {
   const settings = useExplore((s) => s.route)
   const explore = useExplore.getState()
   const result = useRouteResult()
+  const noRoute = useNoRoute()
   const reach = useReachResult()
   const find = routeFind(doc, settings.find)
   const worlds = allWorlds(doc)
@@ -34,6 +41,18 @@ export function RoutePanel() {
       if (l?.kind === 'link') return l.name
     }
     return ''
+  }
+  const worldName = (id: string) => names.get(id) ?? id
+  const noRouteText = (why: NoRoute | null) => {
+    if (!why) return 'No route: no usable links lead there.'
+    const requirementName = (id: string) => doc.requirements.find((r) => r.id === id)?.name ?? id
+    const causes = [
+      why.needs && `the traveller needs ${listOf(why.needs.ids.map(requirementName), why.needs.all ? 'and' : 'or')}`,
+      why.avoided && `avoiding ${listOf(why.avoided.ids.map(worldName), 'and')} blocks every route`,
+    ].filter(Boolean)
+    if (causes.length === 0) return `No route: no links lead from ${worldName(why.from)} to ${worldName(why.to)}.`
+    const leg = settings.via.length > 0 ? ` from ${worldName(why.from)} to ${worldName(why.to)}` : ''
+    return `No route${leg}: ${causes.join(', and ')}.`
   }
 
   const worldSelect = (label: string, value: string | null, onChange: (worldId: string | null) => void) => (
@@ -100,6 +119,8 @@ export function RoutePanel() {
     </fieldset>
   )
 
+  const onTheMap = doc.metrics.length > 0 && <OnTheMap />
+
   const findSwitch = doc.metrics.length > 0 && (
     <div className="row segmented" role="group" aria-label="Find">
       {(['route', 'reach'] as const).map((f) => (
@@ -133,35 +154,38 @@ export function RoutePanel() {
             <span className="align-end reach-unit">{metric.unit}</span>
           )}
         </div>
-        {avoidSet}
-        {heldSet}
         <section aria-label="Reach" className="route-result">
-          {reach === undefined ? (
-            <p className="muted">Choose where to start and how far the traveller can go.</p>
-          ) : reach.reached.length === 0 ? (
-            <p className="muted">Nothing is that close.</p>
-          ) : (
-            <>
+          <div role="status">
+            {reach === undefined ? (
+              <p className="muted">Choose where to start and how far the traveller can go.</p>
+            ) : reach.reached.length === 0 ? (
+              <p className="muted">Nothing is that close.</p>
+            ) : (
               <p className="totals">
-                {reach.reached.length} {reach.reached.length === 1 ? 'world' : 'worlds'} within {fmt(reach.budget)} {reach.metric.unit}
+                {reach.reached.length} {reach.reached.length === 1 ? 'world' : 'worlds'} within {formatQuantity(reach.budget, reach.metric.unit)}
               </p>
-              <ol className="reach-list">
-                {reach.reached.map((r) => (
-                  <li key={r.worldId}>
-                    <button className="link" onClick={() => goToMap(r.mapId, r.worldId)}>
-                      {names.get(r.worldId)}
-                    </button>
-                    <span className="muted">
-                      {' '}
-                      {fmt(r.total)} {reach.metric.unit}
-                      {doc.maps.length > 1 ? ` · ${mapName(r.mapId)}` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </>
+            )}
+          </div>
+          {reach && reach.reached.length > 0 && (
+            <ol className="reach-list">
+              {reach.reached.map((r) => (
+                <li key={r.worldId}>
+                  <button className="link" onClick={() => goToMap(r.mapId, r.worldId)}>
+                    {names.get(r.worldId)}
+                  </button>
+                  <span className="muted">
+                    {' '}
+                    {formatQuantity(r.total, reach.metric.unit)}
+                    {doc.maps.length > 1 ? ` · ${mapName(r.mapId)}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
           )}
         </section>
+        {avoidSet}
+        {heldSet}
+        {onTheMap}
       </div>
     )
   }
@@ -197,6 +221,39 @@ export function RoutePanel() {
       <button onClick={explore.swapRouteEnds} disabled={!settings.startId && !settings.endId}>
         Swap
       </button>
+      {/* the answer right under the question, so that it shows without scrolling */}
+      <section aria-label="Route" className="route-result">
+        <div role="status">
+          {result === undefined ? (
+            <p className="muted">Choose where to start and where to go.</p>
+          ) : result === null ? (
+            <p className="error">{noRouteText(noRoute)}</p>
+          ) : (
+            <p className="totals">
+              {doc.metrics.map((m) => formatQuantity(result.totals[m.id] ?? 0, m.unit)).join(' · ') || formatQuantity(result.steps.length - 1, 'steps')}
+            </p>
+          )}
+        </div>
+        {result &&
+          legs.map((leg, i) => (
+            <div key={`${leg.mapId}-${i}`} className="route-leg-list">
+              {doc.maps.length > 1 && (
+                <button className="link" onClick={() => goToMap(leg.mapId, leg.steps[0]?.worldId)}>
+                  {mapName(leg.mapId)}
+                </button>
+              )}
+              <ol start={result.steps.indexOf(leg.steps[0]!) + 1}>
+                {leg.steps.map((step, j) => (
+                  // a route through stops can come back to a world
+                  <li key={`${step.worldId}-${j}`}>
+                    {names.get(step.worldId)}
+                    {step.linkId && linkName(step.linkId) && <span className="muted"> via {linkName(step.linkId)}</span>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+      </section>
       {doc.metrics.length > 1 && (
         <fieldset className="paint">
           <legend>What matters</legend>
@@ -220,37 +277,62 @@ export function RoutePanel() {
       )}
       {avoidSet}
       {heldSet}
-      <section aria-label="Route" className="route-result">
-        {result === undefined ? (
-          <p className="muted">Choose where to start and where to go.</p>
-        ) : result === null ? (
-          <p className="error">No route: no usable links lead there.</p>
-        ) : (
-          <>
-            <p className="totals">
-              {doc.metrics.map((m) => `${fmt(result.totals[m.id] ?? 0)} ${m.unit}`).join(' · ') || `${result.steps.length - 1} steps`}
-            </p>
-            {legs.map((leg, i) => (
-              <div key={`${leg.mapId}-${i}`} className="route-leg-list">
-                {doc.maps.length > 1 && (
-                  <button className="link" onClick={() => goToMap(leg.mapId, leg.steps[0]?.worldId)}>
-                    {mapName(leg.mapId)}
-                  </button>
-                )}
-                <ol start={result.steps.indexOf(leg.steps[0]!) + 1}>
-                  {leg.steps.map((step, j) => (
-                    // a route through stops can come back to a world
-                    <li key={`${step.worldId}-${j}`}>
-                      {names.get(step.worldId)}
-                      {step.linkId && linkName(step.linkId) && <span className="muted"> via {linkName(step.linkId)}</span>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
+      {onTheMap}
+    </div>
+  )
+}
+
+/** What the map shows besides the route: its links colored by a metric, and the key to it. */
+function OnTheMap() {
+  const doc = useDoc()
+  const metricId = useExplore((s) => s.linkMetricId)
+  const view = useMetricView()
+  return (
+    <fieldset className="paint">
+      <legend>On the map</legend>
+      <Select
+        label="Color links by"
+        value={view ? (metricId ?? '') : ''}
+        options={[{ value: '', label: 'Their own style' }, ...doc.metrics.map((m) => ({ value: m.id, label: m.name }))]}
+        onChange={(id) => useExplore.getState().setLinkMetric(id || null)}
+      />
+      {view && <MetricLegend view={view} />}
+    </fieldset>
+  )
+}
+
+/** The key to the metric view: a wedge that grows and brightens as the cost does, and what a closed link looks like. */
+function MetricLegend({ view }: { view: MetricView }) {
+  const doc = useDoc()
+  // the wedge's thin and thick ends, as shares of its height, in the proportion of the lines' widths
+  const thin = (METRIC_WIDTH.least / METRIC_WIDTH.most) * 5
+  return (
+    <div className="metric-legend" role="group" aria-label="Key to the link colors">
+      <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="metric-ramp">
+            {METRIC_RAMP.map((color, i) => (
+              <stop key={color} offset={i / (METRIC_RAMP.length - 1)} stopColor={color} />
             ))}
-          </>
-        )}
-      </section>
+          </linearGradient>
+        </defs>
+        <polygon points={`0,${5 - thin} 100,0 100,10 0,${5 + thin}`} fill="url(#metric-ramp)" />
+      </svg>
+      <div className="row muted">
+        <span>0</span>
+        <span className="spacer" />
+        <span>
+          {formatQuantity(view.max, view.metric.unit)}
+        </span>
+      </div>
+      {doc.requirements.length > 0 && (
+        <div className="metric-closed muted">
+          <svg width="28" height="6" aria-hidden="true">
+            <path d="M1 3h26" stroke="#8a8a93" strokeWidth="2" strokeDasharray="6 5" />
+          </svg>
+          Closed: needs what the traveller lacks
+        </div>
+      )}
     </div>
   )
 }

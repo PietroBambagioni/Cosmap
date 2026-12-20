@@ -31,7 +31,7 @@ function polygons(d: string): Point[][] {
 function ornament(motif: Ornament['motif'], extra: Partial<Ornament> = {}): Ornament {
   return {
     kind: 'ornament', id: 'o', layerId: 'bg', minZoom: null, maxZoom: null, center, radius: 100, startAngle: 0, endAngle: 360,
-    stroke: { paint: gold, width: 4, dash: null, opacity: 1 }, doubleGap: 10, glow: null, ticks: null, motif, ...extra,
+    stroke: { paint: gold, width: 4, dash: null, opacity: 1 }, doubleGap: 10, glow: null, ticks: null, motif, spin: 0, ...extra,
   }
 }
 

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ApiError, describeError } from '../api/client'
+import { setLeaveGuard } from '../router'
 import { useDocument } from '../store/document'
 import { useEditor, type Mode } from '../store/editor'
 import { useExplore } from '../store/explore'
-import { closeProject, hasUnsavedChanges, openProject } from '../store/project'
+import { canLeave, closeProject, hasUnsavedChanges, openProject } from '../store/project'
 import { Canvas } from '../editor/Canvas'
 import { useShortcuts } from '../editor/shortcuts'
 import { SidePanel } from '../editor/SidePanel'
@@ -11,40 +13,55 @@ import { Toolbar } from '../editor/Toolbar'
 import { ExportDialog } from '../export/ExportDialog'
 import { Search } from '../explore/Search'
 import { SaveIndicator } from './SaveIndicator'
+import { SaveNotices } from './SaveNotices'
 import { TextField } from '../ui/fields'
 import { Icon } from '../ui/icons'
 
+function loadError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return 'This project was not found. It may have been deleted.'
+  return `Couldn't open this project: ${describeError(error)}.`
+}
+
 export function EditorPage({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null)
+  // bumped to load the server's version again
+  const [opening, setOpening] = useState(0)
   const loaded = useDocument((s) => s.history !== null)
 
   useEffect(() => {
     setError(null)
-    openProject(projectId).catch((e: unknown) => setError(String(e)))
+    openProject(projectId).catch((e: unknown) => setError(loadError(e)))
     return closeProject
-  }, [projectId])
+  }, [projectId, opening])
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (hasUnsavedChanges()) event.preventDefault()
     }
     window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    // hash navigation (links, the browser's back button) fires no beforeunload
+    setLeaveGuard(() => canLeave((message) => window.confirm(message)))
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      setLeaveGuard(null)
+    }
   }, [])
 
   if (error) {
     return (
       <main className="home">
-        <p className="error">{error}</p>
+        <p className="error" role="alert">
+          {error}
+        </p>
         <a href="#/">Back to projects</a>
       </main>
     )
   }
   if (!loaded) return <main className="home muted">Loading…</main>
-  return <Editor />
+  return <Editor onReload={() => setOpening((n) => n + 1)} />
 }
 
-function Editor() {
+function Editor({ onReload }: { onReload: () => void }) {
   const name = useDocument((s) => s.history?.present.name ?? '')
   const apply = useDocument((s) => s.apply)
   const canUndo = useDocument((s) => (s.history?.past.length ?? 0) > 0)
@@ -86,14 +103,15 @@ function Editor() {
           </button>
         </div>
       </header>
-      <div className="workspace">
+      <SaveNotices onReload={onReload} />
+      <main className="workspace">
         <div className="stage">
           {mode === 'edit' && <Toolbar />}
           <Canvas />
           <StatusBar />
         </div>
         <SidePanel />
-      </div>
+      </main>
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </div>
   )

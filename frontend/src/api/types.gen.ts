@@ -149,6 +149,7 @@ export interface LinkLook {
   wobble: number | null;
   meander: number | null;
   opacity: number | null;
+  flow: number | null;
 }
 
 /** Text that follows a link's path, e.g. a river name. */
@@ -234,6 +235,7 @@ export interface Ornament {
   glow: Glow | null;
   ticks: Ticks | null;
   motif: RingMotif | SunMotif | RadiantMotif | StarMotif | MoonMotif | OrbitMotif | AsteroidsMotif;
+  spin: number;
 }
 
 export interface Outline {
@@ -269,7 +271,7 @@ export interface PointPlacement {
 }
 
 export interface ProjectDoc {
-  schemaVersion: 6;
+  schemaVersion: 8;
   name: string;
   rootMapId: string;
   maps: MapDoc[];
@@ -277,6 +279,7 @@ export interface ProjectDoc {
   defaults: Defaults;
   metrics: Metric[];
   requirements: Requirement[];
+  views: View[];
 }
 
 export interface ProjectOut {
@@ -427,6 +430,16 @@ export interface ValidationError {
   ctx?: Record<string, unknown>;
 }
 
+/** A framing of one map, kept to come back to; in their order, the views are the project's tour. Whatever the */
+export interface View {
+  id: string;
+  name: string;
+  mapId: string;
+  center: Point;
+  span: number;
+  caption: string;
+}
+
 export interface World {
   minZoom: number | null;
   maxZoom: number | null;
@@ -458,6 +471,7 @@ export interface WorldLook {
   border: Stroke | null;
   glow: Glow | null;
   accent: string | null;
+  pulse: number | null;
 }
 
 export interface WorldRef {
